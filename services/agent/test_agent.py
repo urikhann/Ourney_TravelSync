@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 con = sqlite3.connect(DB)
 con.executescript("""
 CREATE TABLE pois (id TEXT, dataset_version TEXT, name TEXT, area TEXT, kind TEXT, category TEXT, indoor BOOLEAN,
-                   walking_level FLOAT, avg_cost_krw INTEGER, duration_min INTEGER);
+                   walking_level FLOAT, avg_cost_krw INTEGER, duration_min INTEGER, feature_rules TEXT DEFAULT '');
 CREATE TABLE recommendation_runs (id INTEGER PRIMARY KEY, dataset_version TEXT, response TEXT);
 CREATE TABLE itineraries (id INTEGER PRIMARY KEY, run_id INTEGER, days TEXT);
 """)
@@ -27,7 +27,7 @@ P = [("park", "Busan Park", 0, 0.8, 0, 90), ("museum", "Busan Museum", 1, 0.2, 0
      ("lunch", "Pork Soup", 1, 0.1, 9000, 60), ("market", "Fish Market", 0, 0.9, 0, 60)]
 for pid, name, indoor, walk, cost, dur in P:
     kind = "food" if pid == "lunch" else "activity"
-    con.execute("INSERT INTO pois VALUES (?, 'v1', ?, 'Jung-gu', ?, 'test', ?, ?, ?, ?)", (pid, name, kind, indoor, walk, cost, dur))
+    con.execute("INSERT INTO pois VALUES (?, 'v1', ?, 'Jung-gu', ?, 'test', ?, ?, ?, ?, '')", (pid, name, kind, indoor, walk, cost, dur))
 con.execute("INSERT INTO recommendation_runs VALUES (1, 'v1', ?)",
             (json.dumps({"group": [
                 {"poi_id": "park", "reasons": [
@@ -167,13 +167,13 @@ def test_busy_model_switches_to_the_next_one():
             return super().generate_content(model, contents, config)
     fake = BusyThenOk([("answer", {"reply": "Hi! Ask me about rain or walking."})])
     brain.busy_until.clear()
-    out = brain.turn(req("@TravelSync hello"), client=fake)
+    out = brain.turn(req("@TravelSync why this plan?"), client=fake)
     assert out["reply"].startswith("Hi!") and fake.models_used == [brain.GEMINI_MODEL, brain.FALLBACK_MODELS[0]]
     assert "busy" in out["tool_calls"][0]["summary"]
     # the next question skips the busy model straight away (no waiting for it again)
     fake.steps = [("answer", {"reply": "Hi again!"})]
     fake.models_used = []
-    out = brain.turn(req("@TravelSync hello again"), client=fake)
+    out = brain.turn(req("@TravelSync why this plan again?"), client=fake)
     assert fake.models_used == [brain.FALLBACK_MODELS[0]] and out["reply"] == "Hi again!"
     brain.busy_until.clear()
 
@@ -237,7 +237,7 @@ def test_provider_error_reports_status_without_leaking_response(monkeypatch):
     def fail(*args, **kwargs):
         raise errors.ClientError(404, {"error":{"code":404,"status":"NOT_FOUND","message":secret}})
     monkeypatch.setattr(brain, "gemini_with_fallback", fail)
-    out = brain.turn(req("@TravelSync hello"), client=object())
+    out = brain.turn(req("@TravelSync why this plan?"), client=object())
     summary = out["tool_calls"][0]["summary"]
     assert "HTTP 404" in summary and "model unavailable" in summary
     assert secret not in json.dumps(out)

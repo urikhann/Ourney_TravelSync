@@ -4,6 +4,16 @@ Exposes the recommender package (`src/ourney_travelsync`: scoring, AWM, GFAR) be
 HTTP contract in `contracts/recommend.*.json`, so the backend can call it like the mock.
 It only translates — the algorithm lives in the package.
 
+Tourist recommendations exclude lodging, including caravan sites, campsites and
+glamping. The shared `tourism_policy` checks source codes and detailed categories
+as well as legacy name fallbacks; descriptions mentioning nearby accommodation
+do not classify an attraction as lodging. Exclusions are reported as E1 `lodging`.
+Catalogue rows and historical recommendations remain intact. The API presents
+lodging visit duration as null/`NOT_APPLICABLE`, and rejects lodging as a required
+tourist stop or duration override. Check-in/checkout never become tourist opening
+hours. Day-use campground visits and overnight accommodation planning are not
+supported by this policy.
+
 | | Mock (`services/mocks`, 8001) | This service (8002) |
 |---|---|---|
 | Algorithm | reference weighted-feature implementation | **package scoring and aggregation** |

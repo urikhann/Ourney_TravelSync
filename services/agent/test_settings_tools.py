@@ -27,6 +27,8 @@ def test_settings_tool_requests_confirmation_without_writing(fixture_data, tool,
 def test_model_tool_call_returns_pending_action_to_backend(fixture_data, tool, fields):
     data, item = data_and_item(fixture_data)
     req = trial_models.trial_request(fixture_data["cases"][0], "en")
+    req["message"]["text"] = ("Set the park visit duration to 75 minutes" if tool == "set_visit_duration"
+                              else "Lock the park visit")
     provider = provider_for([response([wire_call(tool, {"item_id": item["item_id"], **fields})])])
     result = brain.model_turn(req, data, provider)
     assert result["proposal"] is None and result["needs_clarification"]

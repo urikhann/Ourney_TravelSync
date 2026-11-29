@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from ourney_travelsync.optimizer.validation import validate_final
+from ourney_travelsync.tourism_policy import is_lodging
 from . import config, planning_actions, replacements
 from .chat_language import korean
 from .lock_policy import describe
@@ -30,6 +31,8 @@ async def execute(db, trip, message, plan, audit, action):
         if protection["completed"] or protection["lock_reason"] == "confirmed_reservation":
             raise HTTPException(409, "place_lock_protected")
         pid = target["item"]["poi_id"]
+        if action["action_type"] == "set_visit_duration" and any(p.id == pid and is_lodging(p) for p in rows):
+            raise HTTPException(422, "lodging_visit_not_applicable")
         name = next((p.name for p in rows if p.id == pid), pid)
         if action["action_type"] == "set_place_lock":
             set_lock(db, trip, message.author_id, plan.id, target["item_id"], action["locked"], plan.stats.get("lock_revision", 0))

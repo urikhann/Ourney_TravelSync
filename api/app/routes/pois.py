@@ -2,6 +2,7 @@
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from ourney_travelsync.operating_schedules import load_normalized, day_windows, hhmm, load_versioned_weekly
+from ourney_travelsync.tourism_policy import is_lodging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -39,7 +40,7 @@ def get_poi(poi_id: str, version: str | None = None, user: User = Depends(curren
     hours = [{"day": DAYS[d], "open": weekly[d].open if d in weekly else None,
               "close": weekly[d].close if d in weekly else None} for d in WEEK] if weekly else []
     normalized = load_normalized(db.connection(), p.dataset_version, [poi_id]).get(poi_id)
-    effective_status = p.field_status or {}
+    effective_status = place_dict(p)["field_status"]
     if normalized and day_windows(normalized, datetime.now(ZoneInfo("Asia/Seoul")).date()) is not None:
         hours = []
         for d in WEEK:
@@ -67,9 +68,11 @@ async def poi_availability(poi_id: str, day: date = Query(alias="date"), start: 
                            duration_min: int | None = None, version: str | None = None, user: User = Depends(current_user),
                            db: Session = Depends(get_db)):
     p = _find(db, poi_id, version)
+    if is_lodging(p):
+        raise HTTPException(422, "lodging_visit_not_applicable")
     res = await services.check_availability({"checks": [{"poi_id": poi_id, "date": day.isoformat(), "start": start,
                                                           'dataset_version': p.dataset_version,
-                                                          "duration_min": duration_min or p.duration_min}]})
+                                                          "duration_min": duration_min if duration_min is not None else place_dict(p)["duration_min"]}]})
     return res["results"][0]
 
 

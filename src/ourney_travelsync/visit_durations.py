@@ -1,7 +1,8 @@
 """Explicit prototype dwell rules, never represented as verified place facts."""
 from .planning_categories import visit_role
+from .tourism_policy import spa_duration
 
-RULE_VERSION = "category-dwell-1.1"
+RULE_VERSION = "category-dwell-1.2"
 DEFAULT_MINUTES = {
     "cafe": 45, "meal": 60, "evening": 60, "nature": 60, "history": 90, "art": 90,
     "shopping": 90, "activity": 60, "entertainment": 90, "relax": 60,
@@ -11,11 +12,11 @@ DEFAULT_MINUTES = {
 
 def named_duration(name):
     """Name-based planning defaults, not verified venue requirements."""
-    return 180 if any(term in (name or "") for term in ("찜질방", "온천")) else None
+    return spa_duration(name)
 
 
-def default_duration(features, name=None):
-    minutes = named_duration(name)
+def default_duration(features, name=None, category=None, metadata=None):
+    minutes = spa_duration(name, category, metadata)
     if minutes is not None:
         return minutes
     role, category = visit_role(features)

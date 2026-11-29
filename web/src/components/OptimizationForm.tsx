@@ -79,7 +79,8 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
     queryFn: () => api.get<{ id: string; name: string; duration_min?: number }[]>(`/trips/${tripId}/planning-places?q=${encodeURIComponent(search)}`),
     enabled: view.setup.is_owner && view.setup.recommendations_ready && search.trim().length >= 2 });
   const results = search.trim().length >= 2 ? (searchQuery.data ?? []).slice(0, 6)
-    : points.slice(0, 6).map((p) => ({ id: p.id, name: p.name, duration_min: p.duration_min }));
+    : points.filter((p) => p.field_status.tourism !== "EXCLUDED_LODGING").slice(0, 6)
+      .map((p) => ({ id: p.id, name: p.name, duration_min: p.duration_min ?? undefined }));
   const nameOf = (id: string) => names[id] ?? points.find((p) => p.id === id)?.name ?? id;
 
   const generate = useMutation({

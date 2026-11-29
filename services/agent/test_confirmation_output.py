@@ -15,7 +15,7 @@ def test_reply_language_overrides_text_detection(language, text, expected):
 
 
 def test_selected_language_is_in_model_system_instructions(fixture_data):
-    case = fixture_data["cases"][0]
+    case = fixture_data["cases"][1]
     request = trial_models.trial_request(case, "en")
     request["reply_language"] = "ko"
     seen = []

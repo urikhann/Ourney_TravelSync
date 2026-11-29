@@ -4,6 +4,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import delete, select, update
+from ourney_travelsync.tourism_policy import is_lodging
 from sqlalchemy.orm import Session
 
 from .. import config, services
@@ -125,8 +126,8 @@ def planning_places(q: str = Query(default="", max_length=120), trip: Trip = Dep
     query = select(Poi).where(Poi.dataset_version == run.dataset_version)
     if q.strip():
         query = query.where(Poi.name.icontains(q.strip(), autoescape=True))
-    return [{"id": p.id, "name": p.name, "duration_min": default_duration(p.features, p.name)}
-            for p in db.scalars(query.order_by(Poi.name, Poi.id).limit(50))]
+    return [{"id": p.id, "name": p.name, "duration_min": default_duration(p.features, p.name, p.category, p.enriched_metadata)}
+            for p in db.scalars(query.order_by(Poi.name, Poi.id)) if not is_lodging(p)][:50]
 
 
 @router.get("/trips/{trip_id}/evening-choices")
@@ -146,7 +147,7 @@ def evening_choices(q: str = Query(default="", max_length=120), trip: Trip = Dep
         query = query.where(Poi.name.icontains(q.strip(), autoescape=True))
     choices = []
     for p in db.scalars(query):
-        if p.id in banned or tags.intersection(p.tags or ()) or not is_evening_venue(
+        if is_lodging(p) or p.id in banned or tags.intersection(p.tags or ()) or not is_evening_venue(
                 {"category_name": p.category, "tags": p.tags}):
             continue
         choices.append(dict(id=p.id, name=p.name, category=p.category, duration_min=60,

@@ -31,6 +31,7 @@ from ourney_travelsync.recommenders.gfar import GFAR
 from ourney_travelsync.recommenders.ties import ranking
 from ourney_travelsync.recommenders.tfidf import taste_query
 from ourney_travelsync.recommenders.hybrid import ScoringConfig
+from ourney_travelsync.tourism_policy import is_lodging
 
 FEATURE_SCHEMA_VERSION = "fs-1.0"
 # The dataset version name the backend uses for the packaged enriched CSV (api/app/config.py PLACES_VERSION).
@@ -173,14 +174,17 @@ def recommend(req: dict, *, planning=False):
 
     # E1: personal exclusions. Any member's rule removes the place for the whole group.
     # "resolved" = places the backend matched to a member's tag rule (e.g. hiking), with the tag as reason.
-    removed, excluded = [], {}
+    excluded = {r["place_id"]: "lodging" for r in P.records if is_lodging(r)}
+    removed = [{"poi_id": pid, "stage": "E1", "rule": "lodging", "detail": "Not a tourist visit"}
+               for pid in excluded]
     for m in members:
         ex = m.get("exclusions") or {}
         why = {**{pid: "place" for pid in ex.get("poi_ids", [])}, **(ex.get("resolved") or {})}
         for pid, reason in why.items():
             if pid in known and pid not in excluded:
                 excluded[pid] = f"{reason} ({m['user_id']})"
-    removed += [{"poi_id": pid, "stage": "E1", "rule": "member_exclusion", "detail": d} for pid, d in excluded.items()]
+    removed += [{"poi_id": pid, "stage": "E1", "rule": "member_exclusion", "detail": d}
+                for pid, d in excluded.items() if d != "lodging"]
 
     users = {m["user_id"]: m["ratings"] for m in members}
     try:

@@ -85,7 +85,7 @@ def test_model_turn_allows_answer_after_old_deadline(fixture_data, monkeypatch):
         def add_results(self, results):
             pass
 
-    case = fixture_data["cases"][0]
+    case = fixture_data["cases"][1]
     out = brain.model_turn(trial_models.trial_request(case, "en"),
                            trial_models.TrialData(fixture_data, case), SlowProvider())
     assert out["reply"] == "Ready"
@@ -140,7 +140,7 @@ def test_invalid_calls_never_execute_tools(fixture_data, monkeypatch, call):
         pytest.fail("Invalid arguments must be rejected before tool execution")
     monkeypatch.setattr(brain, "run_tool", forbidden)
     with pytest.raises(ProviderError):
-        brain.model_turn(trial_models.trial_request(fixture_data["cases"][0], "en"),
+        brain.model_turn(trial_models.trial_request(fixture_data["cases"][1], "en"),
                          trial_models.TrialData(fixture_data, {}), provider_for([response([call])]))
 
 
@@ -152,7 +152,7 @@ def test_invalid_calls_never_execute_tools(fixture_data, monkeypatch, call):
 ])
 def test_malformed_or_mixed_completion_is_failure(fixture_data, body):
     with pytest.raises(ProviderError):
-        brain.model_turn(trial_models.trial_request(fixture_data["cases"][0], "en"),
+        brain.model_turn(trial_models.trial_request(fixture_data["cases"][1], "en"),
                          trial_models.TrialData(fixture_data, {}), provider_for([body]))
 
 
@@ -160,7 +160,7 @@ def test_long_answer_keeps_full_markdown_and_has_room_for_completion(fixture_dat
     seen = []
     reply = "## Planning rules\n\n" + "- **Group fit:** Fits the group.\n" * 180 + "\nComplete explanation."
     provider = provider_for([response([wire_call("answer", {"reply": reply})])], seen=seen)
-    out = brain.model_turn(trial_models.trial_request(fixture_data["cases"][0], "en"),
+    out = brain.model_turn(trial_models.trial_request(fixture_data["cases"][1], "en"),
                            trial_models.TrialData(fixture_data, {}), provider)
     assert len(out["reply"]) > 2000 and out["reply"] == reply
     assert seen[0]["max_completion_tokens"] == 8192
@@ -177,7 +177,7 @@ def test_provider_failure_falls_back_safely(fixture_data, monkeypatch, failure):
 
 
 def test_step_limit_and_deadline(fixture_data):
-    req = trial_models.trial_request(fixture_data["cases"][0], "en")
+    req = trial_models.trial_request(fixture_data["cases"][1], "en")
     data = trial_models.TrialData(fixture_data, {})
     with pytest.raises(ProviderError):
         brain.model_turn(req, data, provider_for([response([wire_call("get_plan", {})])] * brain.MAX_STEPS))
@@ -208,7 +208,7 @@ def test_groq_http_route(fixture_data, monkeypatch):
     monkeypatch.setattr(brain, "GroqProvider", lambda *args, **kwargs: provider)
     client = TestClient(main.app)
     assert client.get("/health").json()["model"] == GROQ_MODELS[1]
-    result = client.post("/agent/turn", json=trial_models.trial_request(fixture_data["cases"][0], "ko"))
+    result = client.post("/agent/turn", json=trial_models.trial_request(fixture_data["cases"][1], "ko"))
     assert result.status_code == 200
     assert result.json() == {"reply": "안녕하세요!", "tool_calls": [], "proposal": None, "needs_clarification": False}
 
@@ -226,7 +226,7 @@ def test_groq_retries_before_gemini_backup(fixture_data, monkeypatch, failures):
     monkeypatch.setattr(brain, "gemini_with_fallback", lambda *args, **kwargs: {
         "reply": "Gemini answered", "tool_calls": [],
     })
-    out = brain.turn(trial_models.trial_request(fixture_data["cases"][0], "en"), client=transport)
+    out = brain.turn(trial_models.trial_request(fixture_data["cases"][1], "en"), client=transport)
     assert len(seen) == min(failures + 1, 6)
     assert all(request["model"] == GROQ_MODELS[1] for request in seen)
     assert out["reply"] == ("Gemini answered" if failures == 6 else "Groq answered")
@@ -253,8 +253,10 @@ def test_paired_runner_no_database_or_fallback(monkeypatch):
     assert len(report["records"]) == 32
     for i in range(0, len(seen), 2):
         assert seen[i][0] != seen[i+1][0] and seen[i][1:] == seen[i+1][1:]
-    assert report["summary"][GROQ_MODELS[0]]["answered"] == 16
-    assert report["summary"][GROQ_MODELS[1]]["failed"] == 16
+    assert report["summary"][GROQ_MODELS[0]]["answered"] == 12
+    assert report["summary"][GROQ_MODELS[0]]["local"] == 4
+    assert report["summary"][GROQ_MODELS[1]]["local"] == 4
+    assert report["summary"][GROQ_MODELS[1]]["failed"] == 12
     assert report["summary"][GROQ_MODELS[1]]["answered"] == 0
     assert report["summary"][GROQ_MODELS[0]]["checks_all_true"] < 16
 

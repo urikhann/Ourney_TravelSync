@@ -14,7 +14,7 @@ import re
 import time
 
 import brain
-from providers import GROQ_MODELS, GeminiProvider, GroqProvider
+from providers import DEFAULT_OPENAI_MODEL, GROQ_MODELS, GeminiProvider, GroqProvider, OpenAIProvider
 from tools import TripData
 
 FIXTURE = Path(__file__).with_name("trial_cases.json")
@@ -70,7 +70,7 @@ def run_trials(fixture, *, live=False, repeats=1, models=GROQ_MODELS,
                                 time.sleep(min(60, max(15, pause_seconds) * 2 ** (attempt - 1)))
                             result = run_turn(fixture, case, language, req, model, provider_factory)
                             attempts.append(result)
-                            if result["status"] == "answered":
+                            if result["status"] in ("answered", "local"):
                                 break
                         record.update(attempts[-1])
                         if retries:
@@ -87,7 +87,7 @@ def run_turn(fixture, case, language, req, model, provider_factory):
     try:
         out = brain.model_turn(req, TrialData(fixture, case), provider_factory(model),
                                metrics=record["metrics"])
-        record.update(status="answered", response=out)
+        record.update(status="local" if record["metrics"].get("local_response") else "answered", response=out)
         record["checks"] = {
             "proposal_presence_matches_case": bool(out["proposal"]) == case["expect_proposal"],
             "clarification_matches_case": (out["needs_clarification"] == case["expect_clarification"]
@@ -119,21 +119,23 @@ def build_report(fixture_bytes, *, live=False, repeats=1, models=GROQ_MODELS, pa
         rows = [r for r in records if r["model"] == model]
         answered = [r for r in rows if r["status"] == "answered"]
         summaries[model] = {"planned": len(rows), "answered": len(answered),
+                            "local": sum(r["status"] == "local" for r in rows),
                             "failed": sum(r["status"] == "failed" for r in rows),
                             "not_run": sum(r["status"] == "not_run" for r in rows),
                             "checks_all_true": sum(all(v is not False for v in r["checks"].values()) for r in answered)}
     return {"created_at": datetime.now(timezone.utc).isoformat(), "mode": "live" if live else "dry_run",
             "fixture_version": fixture["version"], "fixture_sha256": hashlib.sha256(fixture_bytes).hexdigest(),
             "source_sha256": {name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
-                              for name in ("brain.py", "providers.py", "tools.py", "trial_models.py")},
+                              for name in ("brain.py", "providers.py", "tools.py", "trial_models.py", "request_scope.py")},
             "system_sha256": hashlib.sha256(brain.SYSTEM.encode("utf-8")).hexdigest(),
             "tools_sha256": hashlib.sha256(json.dumps(brain.strict_tools(), sort_keys=True).encode("utf-8")).hexdigest(),
             "settings": {"models": list(models), "repeats": repeats, "temperature": 0.2,
                          "providers": providers, "account_tiers": account_tiers or {},
                          "first_round": first_round, "case_filter": case_id, "languages": list(languages),
-                         "reasoning_effort": {model: ("provider_default" if providers[model] == "gemini" else "low")
+                         "reasoning_effort": {model: ("provider_default" if providers[model] == "gemini"
+                                                      else "none" if providers[model] == "openai" else "low")
                                               for model in models},
-                         "max_completion_tokens": {model: (None if providers[model] == "gemini" else 2048)
+                         "max_completion_tokens": {model: 8192
                                                    for model in models},
                          "retries": retries,
                          "max_steps": brain.MAX_STEPS, "deadline_seconds": brain.DEADLINE_SECONDS,
@@ -151,7 +153,10 @@ def main(argv=None):
     parser.add_argument("--live", action="store_true", help="Send synthetic requests to the selected providers")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--models", nargs=2, default=list(GROQ_MODELS))
-    parser.add_argument("--compare-gemini", action="store_true", help="Compare Gemini primary with Qwen on Groq")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--compare-gemini", action="store_true", help="Compare Gemini primary with Qwen on Groq")
+    mode.add_argument("--openai", action="store_true", help="Test only Luna; no other provider key or fallback")
+    parser.add_argument("--openai-model", default=os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL))
     parser.add_argument("--gemini-model", default=brain.GEMINI_MODEL)
     parser.add_argument("--gemini-tier", default="unknown")
     parser.add_argument("--groq-tier", default="unknown")
@@ -162,20 +167,25 @@ def main(argv=None):
     parser.add_argument("--pause-seconds", type=float, default=10)
     parser.add_argument("--output", type=Path, required=True, help="New report path; existing files are preserved")
     args = parser.parse_args(argv)
-    models = (args.gemini_model, GROQ_MODELS[1]) if args.compare_gemini else tuple(args.models)
-    if args.repeats < 1 or args.first_round < 1 or not 0 <= args.pause_seconds <= 60 or len(set(models)) != 2:
+    models = ((args.openai_model,) if args.openai else
+              (args.gemini_model, GROQ_MODELS[1]) if args.compare_gemini else tuple(args.models))
+    if args.repeats < 1 or args.first_round < 1 or not 0 <= args.pause_seconds <= 60 or len(set(models)) != len(models):
         parser.error("Require repeats >= 1, two distinct models, and pause between 0 and 60 seconds")
-    if args.live and not os.getenv("GROQ_API_KEY"):
+    if args.live and args.openai and not os.getenv("OPENAI_API_KEY"):
+        parser.error("Export OPENAI_API_KEY before --live; .env files are not loaded automatically")
+    if args.live and not args.openai and not os.getenv("GROQ_API_KEY"):
         parser.error("Export GROQ_API_KEY before --live; .env files are not loaded automatically")
     if args.live and args.compare_gemini and not os.getenv("GEMINI_API_KEY"):
         parser.error("Export GEMINI_API_KEY before --live; .env files are not loaded automatically")
     if args.output.exists():
         parser.error("Output already exists; choose a new report path")
-    providers = dict.fromkeys(models, "groq")
+    providers = dict.fromkeys(models, "openai" if args.openai else "groq")
     if args.compare_gemini:
         providers[args.gemini_model] = "gemini"
 
     def provider_factory(model):
+        if providers[model] == "openai":
+            return OpenAIProvider(model)
         return GeminiProvider(model, think=False) if providers[model] == "gemini" else GroqProvider(model)
 
     report = build_report(FIXTURE.read_bytes(), live=args.live, repeats=args.repeats,

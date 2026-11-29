@@ -23,6 +23,7 @@ def failure(reason, ko, *, details=None):
     if reason == "no_itinerary_changes":
         return repair.unchanged_answer(ko)
     messages = {
+        "lodging_visit_not_applicable": ("Visit duration does not apply to lodging. The current plan is unchanged.", "숙박시설에는 관광 방문 시간을 적용하지 않아요. 기존 일정은 유지됩니다."),
         "optimizer_search_timeout": ("Planning reached its search time limit; infeasibility is not established. The current plan is unchanged.", "일정 검색 시간이 초과됐어요. 불가능하다고 확정된 것은 아니며 기존 일정은 유지됩니다."),
         "optimizer_no_feasible_itinerary": ("No feasible plan was found for the requested scope and hard constraints. The current plan is unchanged.", "요청한 범위와 필수 조건을 만족하는 일정을 찾지 못했어요. 기존 일정은 유지됩니다."),
         "scope_date_required": ("Which date should I change? Please give YYYY-MM-DD.", "변경할 날짜를 YYYY-MM-DD 형식으로 알려 주세요."),
@@ -145,6 +146,9 @@ async def scoped_solve(db, trip, message, plan, audit, req, original, action, pr
             r = r.model_copy(update={"day_preference": preference, "candidates": tuple(
                 p.model_copy(update={"indoor": metadata[p.poi_id].indoor,
                                      "walking_level": metadata[p.poi_id].walking_level}) for p in r.candidates)})
+            if preference == "less_walking":
+                from ourney_travelsync.optimizer.comfort import with_walking_retention
+                r = with_walking_retention(r, original)
         if retained_ids is not None:
             r = r.model_copy(update={"preferred_start_minutes": {v.poi_id: v.start_min for d in original
                 if d.date.isoformat() in dates for v in d.items if v.poi_id in retained_ids}})
@@ -180,6 +184,7 @@ async def scoped_solve(db, trip, message, plan, audit, req, original, action, pr
         else:
             merged_candidates.append(old)
     merged = req.model_copy(update={"candidates": tuple(merged_candidates),
+        "walking_retention": {**req.walking_retention, **updated.walking_retention},
         "edges": (*[e for e in req.edges if e.date.isoformat() not in dates], *updated.edges),
         "operating_snapshot_id": updated.operating_snapshot_id, "routing_version": updated.routing_version})
     days = tuple(next(x for x in result.days if x.date == d.date) if d.date.isoformat() in dates else d for d in original)
@@ -312,7 +317,12 @@ async def execute(db, trip, message, plan, audit, action):
                         reply=replies["ko" if ko else "en"], reply_localized=replies)
                 preference_evidence = dict(preference=preference, before=before_burden, after=after_burden,
                     basis="Saved indoor metadata; unknown counts as outdoor" if preference == "indoor" else
-                          "Estimated visit walking from saved walking levels, plus route walking minutes")
+                          "Estimated walking in non-seated visits and route legs, with a seated-stop removal penalty")
+                if preference == "less_walking":
+                    from ourney_travelsync.optimizer.comfort import WALKING_POLICY, walking_evidence, SEATED_REMOVAL_PENALTY_MINUTES
+                    preference_evidence.update(policy=WALKING_POLICY,
+                        seated_removal_penalty_per_stop_minutes=SEATED_REMOVAL_PENALTY_MINUTES,
+                        baseline=walking_evidence(req, baseline), proposed=walking_evidence(req, proposed))
             old = {v.poi_id: (d.date.isoformat(), v) for d in original for v in d.items}
             new = {v.poi_id: (d.date.isoformat(), v) for d in days for v in d.items}
             removed = [f"{d}@{v.start_min//60:02d}:{v.start_min%60:02d}" for pid, (d, v) in old.items() if pid not in new]
@@ -329,8 +339,16 @@ async def execute(db, trip, message, plan, audit, action):
                 replies = {"en": "I validated a draft reducing outdoor visit time across the selected day, based on saved indoor metadata. Review it for the group vote.",
                            "ko": "선택한 날짜 전체의 야외 활동 예상 시간을 줄인 변경안을 검증했어요. 실내 여부는 저장된 장소 정보에 기반해요. 그룹 투표로 승인해 주세요."}
             elif preference == "less_walking":
-                replies = {"en": "I validated a draft reducing walking across the selected day. Walking within places is estimated. Review it for the group vote.",
-                           "ko": "선택한 날짜 전체의 걷기 부담을 줄인 변경안을 검증했어요. 장소 내 걷기는 추정치예요. 그룹 투표로 승인해 주세요."}
+                replies = {"en": "I validated a draft reducing estimated walking across the selected day, with a preference to retain seated meals and rest stops. Review it for the group vote.",
+                           "ko": "앉아서 쉬는 식사·휴식 장소를 유지하는 것을 우선하면서 선택한 날짜 전체의 예상 걷기 부담을 줄인 변경안을 검증했어요. 그룹 투표로 승인해 주세요."}
+                walking_before = preference_evidence["baseline"]["estimated_walking_minutes"]
+                walking_after = preference_evidence["proposed"]["estimated_walking_minutes"]
+                replies["en"] += f" Estimated activity and route walking: {walking_before:g} → {walking_after:g} min."
+                replies["ko"] += f" 활동·이동의 예상 걷기: {walking_before:g} → {walking_after:g}분."
+                removed_seated = preference_evidence["proposed"]["removed_seated_poi_ids"]
+                if removed_seated:
+                    replies["en"] += f" It also removes {len(removed_seated)} seated meal/rest stop(s); review those exclusions before voting."
+                    replies["ko"] += f" 앉아서 쉬는 식사·휴식 장소 {len(removed_seated)}곳도 제외되므로 투표 전에 확인해 주세요."
             return dict(state="SUCCEEDED", reply=replies["ko" if ko else "en"], reply_localized=replies, proposal=dict(date=min(affected), remove_item_ids=removed, add=added),
                 action_type=scope, affected_dates=sorted(affected), affected_activities=changes, draft_id=draft.id,
                 validation_status="PASSED", repair_strategy=scope, tool_calls=[], language="ko" if ko else "en")

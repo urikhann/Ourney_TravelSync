@@ -242,6 +242,7 @@ class PlanRequest(Contract):
     allow_unknown_opening_hours: bool = False
     optimize_travel: bool = True
     day_preference: Literal["indoor", "less_walking"] | None = None
+    walking_retention: dict[date, tuple[str, ...]] = Field(default_factory=dict)
     provisional: bool = False
     max_leg_minutes: Annotated[int, Field(strict=True, ge=0, le=1440)] | None = None
     max_total_walk_minutes: Annotated[int, Field(strict=True, ge=0, le=1440)] | None = None
@@ -266,6 +267,12 @@ class PlanRequest(Contract):
         if not set(self.preferred_start_minutes) <= ids:
             raise ValueError("preferred start references unknown POI")
         dates = {d.date for d in self.days}
+        if not set(self.walking_retention) <= dates:
+            raise ValueError("walking retention references unknown date")
+        for retained in self.walking_retention.values():
+            unique(retained, "walking retention POI")
+            if not set(retained) <= ids:
+                raise ValueError("walking retention references unknown POI")
         members = {m.member_id for m in self.members}
         if any(d.start_point in ids or d.end_point in ids for d in self.days):
             raise ValueError("endpoint IDs must be separate from candidate IDs")

@@ -13,6 +13,7 @@ import httpx
 
 GROQ_MODELS = ("openai/gpt-oss-20b", "qwen/qwen3.8-27b")
 DEFAULT_GROQ_MODEL = GROQ_MODELS[1]
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
 REQUEST_TIMEOUT_SECONDS = 60
 
 
@@ -119,9 +120,13 @@ class GroqProvider:
     Trials leave transport retries disabled so each attempt remains observable.
     """
 
+    endpoint = "https://api.groq.com/openai/v1/chat/completions"
+    key_env = "GROQ_API_KEY"
+    reasoning_effort = "low"
+
     def __init__(self, model: str, api_key: str | None = None, client=None, retries: int = 0):
         self.model = model
-        self.api_key = api_key if api_key is not None else os.getenv("GROQ_API_KEY", "")
+        self.api_key = api_key if api_key is not None else os.getenv(self.key_env, "")
         self.client = client
         self.retries_left = retries
 
@@ -153,10 +158,10 @@ class GroqProvider:
         payload = {"model": self.model, "messages": self.messages, "tools": self.tools,
                    "tool_choice": "required", "parallel_tool_calls": False,
                    "temperature": 0.2, "max_completion_tokens": 8192, "stream": False,
-                   "reasoning_effort": "low"}
+                   "reasoning_effort": self.reasoning_effort}
         post = self.client.post if self.client is not None else httpx.post
         try:
-            response = post("https://api.groq.com/openai/v1/chat/completions",
+            response = post(self.endpoint,
                             headers={"Authorization": f"Bearer {self.api_key}"},
                             json=payload, timeout=min(REQUEST_TIMEOUT_SECONDS, timeout))
             if response.status_code >= 400:
@@ -191,3 +196,19 @@ class GroqProvider:
         self.messages.extend({"role": "tool", "tool_call_id": call.id, "name": call.name,
                               "content": json.dumps({"result": result}, ensure_ascii=False)}
                              for call, result in results)
+
+
+class OpenAIProvider(GroqProvider):
+    """Luna Chat Completions using the same bounded, validated tool loop.
+
+    Luna requires reasoning_effort=none for Chat Completions function calling.
+    No transport retries by default, so test failures remain observable.
+    """
+
+    endpoint = "https://api.openai.com/v1/chat/completions"
+    key_env = "OPENAI_API_KEY"
+    reasoning_effort = "none"
+
+    def __init__(self, model: str = DEFAULT_OPENAI_MODEL, api_key: str | None = None,
+                 client=None, retries: int = 0):
+        super().__init__(model, api_key, client, retries)

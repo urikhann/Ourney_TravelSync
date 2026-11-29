@@ -244,8 +244,11 @@ def solve_prepared(req: PlanRequest, eligibility: tuple[Eligibility, ...]) -> Ra
         burden = sum(y * visit_burden(pois[pid], req.day_preference)
                      for (_, pid), y in visits.items())
         if req.day_preference == "less_walking":
+            from .comfort import SEATED_REMOVAL_PENALTY_MINUTES
             burden += sum(a * round(e.walk_minutes * 100)
                           for _, arcs in day_arcs.values() for a, e in arcs.values())
+            burden += sum(SEATED_REMOVAL_PENALTY_MINUTES * 100 * (1 - visits.get((day, pid), 0))
+                          for day, ids in req.walking_retention.items() for pid in ids)
         objectives = [(n, e, m, f * .5) for n, e, m, f in objectives]
         objectives.insert(0, ("outdoor_minutes" if req.day_preference == "indoor" else "walking_burden",
                               burden, False, .5))

@@ -337,7 +337,7 @@ function ProposalCard({ m, proposal: p, tripId }: { m: ChatMessage; proposal: Ag
       </>}
       {a.validation_status === "PASSED" && <div className="tiny muted">{tr("Schedule validated before voting")}</div>}
       {!a.proposal_details && a.affected_activities?.map((x) => <div key={x.date + x.poi_id} className="small muted">
-        {tr("Adjusted activity time")}: {x.date} <AddedStop poiId={x.poi_id} date={x.date} version={a.dataset_version ?? undefined}
+        {tr("Time adjustment")}: {x.date} <AddedStop poiId={x.poi_id} date={x.date} version={a.dataset_version ?? undefined}
           start={`${Math.floor(x.start_min / 60).toString().padStart(2, "0")}:${(x.start_min % 60).toString().padStart(2, "0")}`} />
       </div>)}
       {status === "PENDING" ? (

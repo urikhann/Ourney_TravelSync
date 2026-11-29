@@ -31,7 +31,7 @@ export type Exclusions = { tags: string[]; poi_ids: string[] }; // personal "nev
 export type FieldStatus = Record<string, string>; // e.g. { hours: "UNKNOWN", cost: "UNKNOWN", duration: "ESTIMATED" }
 export type Place = {
   id: string; name: string; area: string; kind: string; category: string; features: Category[];
-  indoor: boolean | null; avg_cost_krw: number | null; duration_min: number;
+  indoor: boolean | null; avg_cost_krw: number | null; duration_min: number | null;
   image_url: string | null; place_url: string | null; lat: number; lng: number; field_status: FieldStatus;
   enriched_metadata?: EnrichedMeta;  // extra info from the data pipeline; missing values are null
 };
@@ -43,7 +43,7 @@ export type GroupPick = {
   member_scores: Record<string, number>; picked_for: string | null; reasons: Reason[]; place: Place | null;
   fit: number | null; member_fit: Record<string, number | null>;  // null for uncalibrated hybrid relevance
 };
-export type Removed = { poi_id: string; stage: string; rule: "member_exclusion" | "misery" | "no_features"; detail: string; place: Place | null };
+export type Removed = { poi_id: string; stage: string; rule: "member_exclusion" | "misery" | "no_features" | "lodging"; detail: string; place: Place | null };
 export type Method = "gfar" | "average" | "awm";
 export type Recommendations = {
   run_id: number; created_at: string; model_version: string; method: Method; awm_threshold: number | null;

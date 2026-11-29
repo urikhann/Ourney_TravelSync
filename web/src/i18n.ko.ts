@@ -1,6 +1,12 @@
 // Korean for every English UI text. Key = the exact English text used in t("…"); {name} placeholders stay as they are.
 // A text missing here simply shows in English, so new screens never break.
 export const KO: Record<string, string> = {
+  "Visit duration not applicable": "방문 시간 미적용",
+  "A visit-duration override refers to an unavailable or excluded place. Choose a tourist visit from this trip's catalogue.": "방문 시간 지정 대상이 없거나 제외된 장소예요. 이 여행의 관광 방문 장소를 다시 선택해 주세요.",
+  "Lodging is excluded from tourist visits. Refresh the recommendations and generate a new plan.": "숙박시설은 관광 방문 후보에서 제외됩니다. 추천을 새로 받고 일정을 생성해 주세요.",
+  "Visit duration does not apply to lodging.": "숙박시설에는 관광 방문 시간을 적용하지 않아요.",
+  "Lodging is excluded from tourist visits": "숙박시설은 관광 방문 후보에서 제외됩니다",
+  "Lodging is excluded from tourist visits. Check-in and checkout are not opening hours.": "숙박시설은 관광 방문 후보에서 제외됩니다. 체크인·체크아웃 시간은 영업시간이 아닙니다.",
   "Confirm lock change": "잠금 변경 확인",
   "Confirm duration change": "방문 시간 변경 확인",
   "Change visit duration": "방문 시간 변경",
@@ -302,7 +308,7 @@ export const KO: Record<string, string> = {
   "The group approved, but I couldn't fit this change into a valid plan ({reason}). The plan is unchanged.": "그룹이 찬성했지만 이 변경을 맞는 일정에 넣지 못했어요 ({reason}). 일정은 그대로예요.",
   "Read the plan": "일정 확인함", "Searched places": "장소 검색함", "Checked opening hours": "영업시간 조회함", "Simple rules (AI not connected)": "간단 규칙 (AI 연결 안 됨)",
   "Opening hours verified": "운영시간 검증됨", "Opening hours unknown": "운영시간 확인 불가", "Place closed at requested time": "요청 시간에 운영하지 않음",
-  "Schedule validated before voting": "투표 전에 일정 검증 완료", "Adjusted activity time": "일정 시간 변경",
+  "Schedule validated before voting": "투표 전에 일정 검증 완료", "Time adjustment": "시간 조정",
   "Confirm search or replanning": "검색·재계획 진행 확인", "Explicitly locked activity": "명시적으로 잠긴 일정",
   "Confirmed reservation": "확정 예약", "Completed or already started": "완료되었거나 이미 시작한 일정",
   "Yes": "네", "No": "아니요",
@@ -376,8 +382,8 @@ export const KO: Record<string, string> = {
   "Please wait for the reply.": "답변이 올 때까지 기다려 주세요.",
   "Waiting until opening time": "개장 시간까지 대기",
   "Travel buffer": "이동 여유 시간",
-  "Original POI": "기존 장소",
-  "Proposed POI": "제안된 장소",
+  "To be excluded": "제외 예정",
+  "To be included": "포함 예정",
   "Expand proposal details": "제안 상세 정보 펼치기",
   "Photo unavailable": "사진 정보 없음",
   "Description unavailable": "설명 정보 없음",
