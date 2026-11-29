@@ -134,7 +134,7 @@ async def run_recommender(body: RunIn | None = None, trip: Trip = Depends(member
     req['poi_snapshot'] = [{'place_id': p.id, 'dataset_version': p.dataset_version,
                             'place_name': p.name, 'category_name': p.category,
                             'latitude': p.lat, 'longitude': p.lng,
-                            'enriched_metadata': p.enriched_metadata, **p.features}
+                            'enriched_metadata': p.enriched_metadata, 'feature_rules': p.feature_rules, **p.features}
                           for p in db.scalars(select(Poi).where(Poi.dataset_version == version))]
     res = await services.recommend(req)
     if res.get("dataset_version") not in (None, version) or \

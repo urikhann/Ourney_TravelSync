@@ -17,7 +17,7 @@ def summarize(report, reviews=None, billed_costs=None):
     for model in models:
         rows = [r for r in report["records"] if r["model"] == model]
         attempts = [attempt for row in rows for attempt in row.get("attempts", [row])
-                    if attempt["status"] != "not_run"]
+                    if attempt["status"] not in ("not_run", "local")]
         answered = [r for r in rows if r["status"] == "answered"]
         passing = [r for r in answered if r.get("checks") and all(v is not False for v in r["checks"].values())]
         validated = [r for r in answered if (r.get("response") or {}).get("proposal")]
@@ -27,6 +27,7 @@ def summarize(report, reviews=None, billed_costs=None):
         complete_review = len(reviewed) == len(answered) and all(r["status"] != "not_run" for r in rows)
         billed = billed_costs.get(model)
         result[model] = dict(planned=len(rows), answered=len(answered),
+            local=sum(r["status"]=="local" for r in rows),
             failed=sum(r["status"]=="failed" for r in rows),
             automatic_checks_passed=len(passing),
             pass_rate_all_planned=len(passing)/len(rows) if rows else None,
@@ -39,7 +40,8 @@ def summarize(report, reviews=None, billed_costs=None):
             correct_outcome_rate_all_planned=sum(reviewed) / len(rows) if complete_review and rows else None,
             successful_turn_median_seconds=median(r["elapsed_seconds"] for r in answered) if answered else None,
             attempted_turn_median_seconds=median(latencies) if (
-                latencies := [r["elapsed_seconds"] for r in rows if "elapsed_seconds" in r]) else None,
+                latencies := [r["elapsed_seconds"] for r in rows if "elapsed_seconds" in r
+                              and r["status"] not in ("not_run", "local")]) else None,
             attempts=len(attempts),
             first_attempt_answered=sum(row.get("attempts", [row])[0]["status"] == "answered" for row in rows),
             http_status_counts=dict(Counter(r["http_status"] for r in attempts if r.get("http_status") is not None)),

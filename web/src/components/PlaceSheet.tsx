@@ -34,7 +34,7 @@ export default function PlaceSheet({ poiId, onClose, dates, start, rec, names, v
     queries: dates.map((d) => ({
       queryKey: ["avail", poiId, d, start, version],
       queryFn: () => api.get<Availability>(`/pois/${encodeURIComponent(poiId ?? "")}/availability?date=${d}&start=${start ?? "14:00"}${version ? `&version=${encodeURIComponent(version)}` : ""}`),
-      enabled: !!poiId && availability,
+      enabled: !!poiId && availability && poi.data?.field_status.tourism !== "EXCLUDED_LODGING" && !!poi.data,
     })),
   });
   const p = poi.data;
@@ -47,7 +47,7 @@ export default function PlaceSheet({ poiId, onClose, dates, start, rec, names, v
             <div className="grow">
               <div className="sheet-title" style={{ margin: 0 }}>{p.name}</div>
               <div className="small">{p.category || t("Category not available")}</div>
-              <div className="muted small">{[p.area, won(p.avg_cost_krw), "~" + t("{n} min", { n: p.duration_min }), p.indoor == null ? null : p.indoor ? t("indoor") : t("outdoor")].filter(Boolean).join(" · ")}</div>
+              <div className="muted small">{[p.area, won(p.avg_cost_krw), p.duration_min == null ? t("Visit duration not applicable") : "~" + t("{n} min", { n: p.duration_min }), p.indoor == null ? null : p.indoor ? t("indoor") : t("outdoor")].filter(Boolean).join(" · ")}</div>
             </div>
             {rec && <div className="score" style={{ fontSize: 18 }}>{pct(rec.fit)}</div>}
           </div>
@@ -70,7 +70,9 @@ export default function PlaceSheet({ poiId, onClose, dates, start, rec, names, v
             </div>
           )}
 
-          {!availability ? (
+          {p.field_status.tourism === "EXCLUDED_LODGING" ? (
+            <div className="muted small">{t("Lodging is excluded from tourist visits. Check-in and checkout are not opening hours.")}</div>
+          ) : !availability ? (
             <>
               <div className="h2" style={{ margin: "6px 2px 0" }}>{t("Opening hours")} <small>{t("from place data")}</small></div>
               <div className="card list">
@@ -98,7 +100,7 @@ export default function PlaceSheet({ poiId, onClose, dates, start, rec, names, v
                   <div className="grow">
                     <div className="b" style={{ fontWeight: 600 }}>{fmtDate(d)}</div>
                     <div className="muted tiny">
-                      {!r ? t("Checking…") : r.available ? `${r.close === "24:00" && r.open === "00:00" ? t("Open 24h") : t("Open {from}–{to}", { from: r.open ?? "", to: r.close ?? "" })} · ${t("fits {n} min + 15 min buffer", { n: p.duration_min })}`
+                      {!r ? t("Checking…") : r.available ? `${r.close === "24:00" && r.open === "00:00" ? t("Open 24h") : t("Open {from}–{to}", { from: r.open ?? "", to: r.close ?? "" })} · ${t("fits {n} min + 15 min buffer", { n: p.duration_min ?? "" })}`
                         : `${reasonOf(r.reason ?? "")}${r.next_available ? ` · ${t("next: {date}", { date: fmtDate(r.next_available) })}` : ""}`}
                     </div>
                   </div>

@@ -7,7 +7,7 @@ so the backend only needs `AGENT_URL=http://localhost:8005`.
 |---|---|---|
 | HTTP | `main.py` | `POST /agent/turn`, `GET /health` (selected provider, active brain and model) |
 | Brain | `brain.py` | Shared tool loop (max 6 steps); answers or requests settings confirmation; rules fallback |
-| Providers | `providers.py` | Gemini SDK adapter and Groq Chat Completions adapter |
+| Providers | `providers.py` | Gemini SDK adapter and Groq/OpenAI Chat Completions adapters |
 | Tools | `tools.py` | read-only: `get_plan`, `find_places`, `check_hours`; `validate` checks every suggestion |
 
 Safety: tools only read. A suggestion is dropped unless the stop exists, is not locked, the place is real and
@@ -36,7 +36,7 @@ Examples: `@ai Set the visit duration for Busan Museum to 90 minutes`,
 
 ## Select a provider
 
-`AGENT_PROVIDER` accepts `groq` (default), `gemini`, or `rules`. Groq uses `GROQ_API_KEY` and
+`AGENT_PROVIDER` accepts `groq` (default), `gemini`, `openai`, or `rules`. Groq uses `GROQ_API_KEY` and
 `GROQ_MODEL` (default `qwen/qwen3.8-27b`). The default path allows up to five Groq retries per turn
 for retryable provider errors, reusing tool history and applying backoff. When a Gemini key is
 configured, Groq gets up to 120 seconds of the 180-second model budget. Gemini handles the turn if
@@ -104,6 +104,58 @@ Provider references: [Groq tool calling](https://console.groq.com/docs/tool-use/
 [reasoning parameters](https://console.groq.com/docs/reasoning),
 [rate limits](https://console.groq.com/docs/rate-limits).
 
+## GPT-6 Luna testing
+
+In the Git-ignored root `.env`, set `AGENT_PROVIDER=openai`,
+`OPENAI_MODEL=gpt-6-luna`, and your `OPENAI_API_KEY`. Then, from the repository
+root in PowerShell, run:
+
+```powershell
+docker compose up -d --build agent
+Invoke-RestMethod http://localhost:8005/health
+```
+
+Keep the key in `.env`; never put it in a tracked file or command-line argument.
+Existing shell environment variables take precedence over `.env` in Compose;
+make sure they match the provider you selected.
+The health response should show `brain: openai`, `provider: openai`, and
+`model: gpt-6-luna`. Health reports configuration; it does not verify key validity,
+model access, credits, or connectivity. If the app is not running yet, use
+`docker compose up -d --build` after the project's normal dataset setup.
+
+This adapter uses the existing `httpx` dependency, read tools, proposal validation,
+and confirmation flow. [OpenAI's Luna documentation](https://developers.openai.com/api/docs/models/gpt-6-luna)
+requires `reasoning_effort=none` for Chat Completions function calling. The adapter
+sets that value, requires a tool call, disables parallel calls, caps each request
+at 60 seconds and each turn at 180 seconds, and allows up to 8,192 output tokens
+per request. It does not retry or switch to Gemini/Groq. In the app, a failed
+request produces a sanitized `provider_error` and the existing labelled rules
+fallback; a missing Luna key also reports a provider error.
+
+For a small synthetic smoke test, using a Python environment with
+`services/agent/requirements.txt` installed, export `OPENAI_API_KEY` in the current
+shell (the runner does not load `.env`). PowerShell can prompt without echoing
+the key or placing it in command history:
+
+```powershell
+$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'OpenAI API key' -AsSecureString)).Password
+python services/agent/trial_models.py --openai --live --case rain --language en --output output/luna-smoke.json
+```
+
+Omit `--live` for an offline dry run. Omit `--case` and `--language` for all eight
+cases in English and Korean (16 turns, with up to six model requests per admitted turn).
+Greetings and context-free ambiguous requests are answered locally with zero
+model calls and recorded as `status: local`; they are not counted as provider answers.
+The runner disables all fallback, preserves failures and token usage, returns a
+nonzero exit code on provider failure, and refuses to overwrite existing reports.
+Use a new output filename for each run. Its live mode reads exported environment
+variables, not `.env` automatically; export the key again in a new shell when needed.
+These fixtures assess tool behavior, not real itinerary feasibility or model quality.
+
+To switch back, set `AGENT_PROVIDER=groq` in `.env` and in the current shell
+(`$env:AGENT_PROVIDER = 'groq'`), then recreate the agent with the Compose command
+above. The default provider remains Groq when no explicit selection is supplied.
+
 ## Run locally
 
 ```bash
@@ -124,6 +176,28 @@ python -m pytest -q
 
 
 ## Product scope and provider errors
+
+Lodging (including caravan/camping/glamping sites) is excluded from `find_places`
+and replacement proposals, including catalogue top-ups and legacy recommendation
+lists. Detailed lodging metadata and source classification rules are checked.
+Visit-duration changes and tourist opening-hours checks do not apply to lodging;
+existing saved schedules are retained rather than automatically edited.
+
+`request_scope.py` checks each request locally before database access or provider
+selection, and again before the shared model loop. Unrelated writing, code,
+translation, homework, and other unrecognized requests receive a local English or
+Korean capability/clarification reply. Greetings and help also use no model tokens.
+The `scope_guard` trace identifies these responses; they never create a proposal
+or pending action. No paid classifier is used, and provider fallback cannot bypass
+the check. Unrelated recent chat is omitted from admitted model context.
+
+Recognized trip planning, recommendations, opening hours, visit settings, group
+voting, and application explanations can reach the existing tools/model loop.
+Short follow-ups inherit scope only from the latest relevant user message; unknown
+wording asks for clarification locally. This deterministic English/Korean gate is
+a routing heuristic: it can reject unfamiliar valid phrasing and does not prove
+semantic relevance or prevent every adversarial mixed request. The system prompt
+also limits responses to application functionality and available tools.
 
 Planning confirmations now persist in the API's chat JSON, scoped to the user,
 question and itinerary version. Short affirmative/negative replies are handled

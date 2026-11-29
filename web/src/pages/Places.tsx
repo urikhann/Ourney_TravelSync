@@ -112,7 +112,7 @@ export default function Places() {
                       </div>
                       <div className="body">
                         <div className="pname">{p?.name ?? x.poi_id}</div>
-                        <div className="muted small" style={{ marginTop: 2 }}>{p ? `${won(p.avg_cost_krw)} · ~${tr("{n} min", { n: p.duration_min })}${p.indoor ? " · " + tr("indoor") : ""}` : ""}</div>
+                        <div className="muted small" style={{ marginTop: 2 }}>{p ? `${won(p.avg_cost_krw)} · ${p.duration_min == null ? tr("Visit duration not applicable") : "~" + tr("{n} min", { n: p.duration_min })}${p.indoor ? " · " + tr("indoor") : ""}` : ""}</div>
                         <div style={{ margin: "12px 0" }}><MemberScores scores={x.member_fit} names={r.members} /></div>
                         <div className="eyebrow muted" style={{ marginBottom: 7 }}>{tr("Why this place")}</div>
                         <div className="chips">{x.reasons.map((re) => <span key={re.code + re.text} className="chip green">{reasonText(re.text)}</span>)}</div>
@@ -158,7 +158,7 @@ export default function Places() {
               <div className="grow">
                 <div className="b" style={{ fontWeight: 600 }}>{x.place?.name ?? x.poi_id}</div>
                 <div className="tiny" style={{ color: "var(--rose)" }}>
-                  {tr(x.rule === "misery" ? "Someone would score it too low (AWM)" : x.rule === "no_features" ? "No taste features in the data" : "Personal rule")} · {nameOf(x.detail)}
+                  {tr(x.rule === "lodging" ? "Lodging is excluded from tourist visits" : x.rule === "misery" ? "Someone would score it too low (AWM)" : x.rule === "no_features" ? "No taste features in the data" : "Personal rule")}{x.rule === "lodging" ? "" : " · " + nameOf(x.detail)}
                 </div>
               </div>
             </div>

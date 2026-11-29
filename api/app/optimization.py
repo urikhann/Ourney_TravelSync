@@ -21,6 +21,7 @@ from ourney_travelsync.planning_categories import visit_role
 from ourney_travelsync.breakfast_metadata import breakfast_metadata, inferred_breakfast_suitability
 from ourney_travelsync.place_identity import visit_identity
 from ourney_travelsync.visit_durations import default_duration, named_duration, RULE_VERSION
+from ourney_travelsync.tourism_policy import is_lodging, spa_duration
 
 from . import config
 from .models import DatasetVersion, MemberAvailability, Poi, Preference, RecommendationRun, Trip, TripMember
@@ -146,7 +147,7 @@ def prepare(trip: Trip, run: RecommendationRun, body: GenerateInput, db: Session
         banned = {pid for m in current["members"] for pid in m["exclusions"].get("poi_ids", [])}
         banned_tags = {tag for m in current["members"] for tag in m["exclusions"].get("tags", [])}
         if (len(locked_rows) != len(body.locked_items)
-                or any(p.id in banned or banned_tags.intersection(p.tags or []) for p in locked_rows)):
+                or any(is_lodging(p) or p.id in banned or banned_tags.intersection(p.tags or []) for p in locked_rows)):
             raise HTTPException(422, "optimizer_invalid_locks")
         by_id = {p.id: p for p in locked_rows}
         conflicts = []
@@ -164,9 +165,9 @@ def prepare(trip: Trip, run: RecommendationRun, body: GenerateInput, db: Session
         if conflicts:
             raise HTTPException(422, {"code": "optimizer_lock_composition_conflict", "conflicts": conflicts})
     if preflight_only and body.duration_overrides:
-        found = db.scalars(select(Poi.id).where(Poi.dataset_version == run.dataset_version,
+        found = db.scalars(select(Poi).where(Poi.dataset_version == run.dataset_version,
                                                Poi.id.in_(body.duration_overrides))).all()
-        if set(found) != set(body.duration_overrides):
+        if {p.id for p in found} != set(body.duration_overrides) or any(is_lodging(p) for p in found):
             raise HTTPException(422, "optimizer_invalid_duration_overrides")
     if preflight_only:
         return
@@ -176,6 +177,8 @@ def prepare(trip: Trip, run: RecommendationRun, body: GenerateInput, db: Session
                                                           Poi.id.in_([r["poi_id"] for r in group])))}
     if len(rows) != len(group):
         raise HTTPException(409, "optimizer_dataset_mismatch")
+    if any(is_lodging(p) for p in rows.values()):
+        raise HTTPException(409, "optimizer_lodging_not_supported")
     members = tuple(Member(member_id=m["user_id"],
                            available={d.date: (Window(start_min=d.start_min, end_min=d.end_min),) for d in body.days},
                            excluded_poi_ids=m["exclusions"].get("poi_ids", ()),
@@ -216,8 +219,10 @@ def with_visit_identities(req, db):
     rows = db.scalars(select(Poi).where(Poi.dataset_version == req.dataset_version,
                                        Poi.id.in_([p.poi_id for p in req.candidates]))).all()
     identities = {p.id: visit_identity(p.name, p.road_address or p.address) for p in rows}
+    lodging = {p.id for p in rows if is_lodging(p)}
     return req.model_copy(update={"candidates": tuple(p.model_copy(update={
-        "visit_identity": identities.get(p.poi_id, p.visit_identity)}) for p in req.candidates)})
+        "visit_identity": identities.get(p.poi_id, p.visit_identity),
+        **({"allowed_dates": ()} if p.poi_id in lodging else {})}) for p in req.candidates)})
 
 
 def catalogue_request(run, body, db):
@@ -233,8 +238,11 @@ def catalogue_request(run, body, db):
     return {**request,
         "poi_snapshot": [dict(place_id=p.id, dataset_version=p.dataset_version, place_name=p.name,
             category_name=p.category, tags=p.tags, latitude=p.lat, longitude=p.lng,
-            enriched_metadata=p.enriched_metadata, duration_min=body.duration_overrides.get(p.id, default_duration(p.features, p.name)),
-            field_status={**(p.field_status or {}), "duration": "ESTIMATED"}, **p.features) for p in rows],
+            enriched_metadata=p.enriched_metadata,
+            duration_min=None if is_lodging(p) else body.duration_overrides.get(p.id,
+                default_duration(p.features, p.name, p.category, p.enriched_metadata)),
+            field_status={**(p.field_status or {}), "duration": "NOT_APPLICABLE" if is_lodging(p) else "ESTIMATED"},
+            feature_rules=p.feature_rules, **p.features) for p in rows],
         "planning_days": [d.model_dump(mode="json") for d in body.days],
         "planning_locks": [l.model_dump(mode="json") for l in body.locked_items],
         "planning_composition": body.daily_composition.model_dump(mode="json")}
@@ -271,9 +279,12 @@ def solver_request(run, audit_id, body, prepared, request, response):
     rows = prepared[4]
     stamp = datetime.now(timezone.utc).isoformat()
     enriched = [Candidate.model_validate({**p.model_dump(mode="json"), "duration_min": {
-        "value": body.duration_overrides.get(p.poi_id, default_duration(rows[p.poi_id].features, rows[p.poi_id].name)),
+        "value": body.duration_overrides.get(p.poi_id, default_duration(rows[p.poi_id].features, rows[p.poi_id].name,
+            rows[p.poi_id].category, rows[p.poi_id].enriched_metadata)),
         "status": "ESTIMATED", "source": "user-duration-override" if p.poi_id in body.duration_overrides else
-            "place-name-default" if named_duration(rows[p.poi_id].name) is not None else "category-default",
+            "place-name-default" if named_duration(rows[p.poi_id].name) is not None else
+            "place-category-default" if spa_duration(category=rows[p.poi_id].category,
+                metadata=rows[p.poi_id].enriched_metadata) is not None else "category-default",
         "verified_at": stamp, "rule_version": RULE_VERSION}}) for p in enriched]
     # Reparse merged facts as nested typed objects; never trust model_copy alone.
     payload = dict(schema_version="optimizer-1.0", run_id=f"{run.id}:{audit_id}",

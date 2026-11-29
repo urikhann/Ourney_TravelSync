@@ -15,3 +15,14 @@ def test_failures_remain_in_denominator_and_empty_checks_do_not_pass():
     assert result["pass_rate_all_planned"]==1/3
     assert result["successful_turn_median_seconds"]==2
     assert result["errors"]=={"rate limit":1}
+
+
+def test_local_scope_replies_are_not_provider_attempts_or_answers():
+    result = summarize(dict(mode="live", records=[
+        dict(model="m", language="en", status="local", elapsed_seconds=0.001,
+             metrics={"model_requests": 0, "usage": {}}),
+    ], settings={"models": ["m"]}, fixture_sha256="fixture"))["summary"]["m"]
+    assert result["local"] == 1 and result["answered"] == 0
+    assert result["attempts"] == 0 and result["model_requests"] == 0
+    assert result["returned_tokens"] == 0
+    assert result["attempted_turn_median_seconds"] is None

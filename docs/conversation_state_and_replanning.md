@@ -15,10 +15,23 @@ The existing owner permission for day replanning applies.
 
 Rain puts estimated outdoor visit minutes first in the solver's objective order.
 Saved indoor metadata identifies sheltered visits; unknown indoor status is
-conservatively counted as outdoor. Less walking puts estimated visit walking
-burden (duration times saved walking level) plus route walking minutes first.
-Unknown walking levels use the highest burden. These metadata estimates do not
-certify indoor conditions or measured walking within a place.
+conservatively counted as outdoor. Less walking puts estimated walking in
+activities (duration times saved walking level) plus route walking minutes first.
+Meals, cafés and evening visits with saved walking level at most 0.1, and indoor
+rest activities with that low walking level, count as seated stops: their incidental
+in-place estimate is not a reason to delete them. Outdoor parks/walks do not gain
+that exemption simply from the broad relax category. Unknown walking levels use
+the highest burden and do not qualify as seated.
+
+Existing seated visits on the selected date have a soft retention preference:
+each removed stop adds a penalty equivalent to 10 walking minutes to the objective.
+A draft must strictly improve this adjusted score, so total estimated walking
+savings must exceed the penalties for any seated stops it removes. They are not
+turned into hard locks, and a substantial walking detour can still be removed.
+The saved proposal evidence separates estimated walking from retention penalties;
+the English/Korean reply shows the walking estimate before and after and warns
+when seated stops are removed. Driving time is not counted as walking. These
+metadata estimates do not certify conditions or measured walking within a place.
 
 All editable visits on the date can change. Protected visits, other dates, meal
 requirements, availability and final validation remain enforced. The bounded

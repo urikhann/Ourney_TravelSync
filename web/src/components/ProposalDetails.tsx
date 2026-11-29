@@ -26,7 +26,7 @@ export function ProposalPoiCard({ stop, role, version, previous }: {
       <summary>
         <PlaceThumb features={p.features} image={p.image_url} size={48} onImageError={() => setPhotoFailed(true)} />
         <div className="grow">
-          <div className="tiny b">{t(role === "original" ? "Original POI" : role === "proposed" ? "Proposed POI" : "Adjusted activity time")}</div>
+          <div className="tiny b">{t(role === "original" ? "To be excluded" : role === "proposed" ? "To be included" : "Time adjustment")}</div>
           <div className="b">{p.name}</div>
           <div className="muted tiny">{p.category || t("Category not available")}</div>
           <div className="tiny num">{fmtDate(stop.date)} · {previous && <>{clock(previous.start_min)}–{clock(previous.end_min)} → </>}{clock(stop.start_min)}–{clock(stop.end_min)}</div>

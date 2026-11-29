@@ -8,7 +8,21 @@ import os
 from datetime import date
 
 import httpx
-from sqlalchemy import bindparam, create_engine, text
+from sqlalchemy import bindparam, create_engine, inspect, text
+try:
+    from tourism_policy import is_lodging, spa_duration  # standalone agent image
+except ModuleNotFoundError:
+    try:
+        from ourney_travelsync.tourism_policy import is_lodging, spa_duration
+    except ModuleNotFoundError:
+        import importlib.util
+        from pathlib import Path
+        spec = importlib.util.spec_from_file_location("tourism_policy", Path(__file__).resolve().parents[2] /
+                                                   "src/ourney_travelsync/tourism_policy.py")
+        policy = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(policy)
+        is_lodging = policy.is_lodging
+        spa_duration = policy.spa_duration
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///../../api/travelsync.db")
 AVAILABILITY_URL = os.getenv("AVAILABILITY_URL", "http://localhost:8001")
@@ -21,9 +35,11 @@ def _json(v):
 
 def _place(r) -> dict:
     """What the agent may know about a place. `indoor` comes from the place's categories (rule-based guess)."""
+    lodging = is_lodging(r)
     return {"poi_id": r["id"], "name": r["name"], "area": r["area"], "kind": r["kind"], "category": r["category"],
             "indoor_guess": bool(r["indoor"]), "walking_level": r["walking_level"],
-            "duration_min": r["duration_min"]}
+            "duration_min": None if lodging else spa_duration(r["name"], r["category"], r.get("enriched_metadata")) or r["duration_min"],
+            "tourism_excluded": lodging}
 
 
 def _visit_duration(item):
@@ -33,7 +49,18 @@ def _visit_duration(item):
     return minute(item["end"]) - minute(item["start"])
 
 
-PLACE_COLS = "id, name, area, kind, category, indoor, walking_level, duration_min"
+PLACE_COLS = "id, name, area, kind, category, indoor, walking_level, duration_min, feature_rules"
+
+
+def _catalogue_places(connection, rows, version):
+    rows = list(rows)
+    metadata = {}
+    if rows and inspect(connection).has_table("poi_metadata"):
+        query = text("SELECT place_id, metadata FROM poi_metadata WHERE dataset_version = :v AND place_id IN :ids")
+        query = query.bindparams(bindparam("ids", expanding=True))
+        metadata = {r["place_id"]: _json(r["metadata"]) for r in connection.execute(
+            query, {"v": version, "ids": [r["id"] for r in rows]}).mappings()}
+    return [_place({**r, "enriched_metadata": metadata.get(r["id"], {})}) for r in rows]
 
 
 class TripData:
@@ -67,8 +94,8 @@ class TripData:
             if ids:
                 q = text(f"SELECT {PLACE_COLS} FROM pois WHERE dataset_version = :v AND id IN :ids")
                 q = q.bindparams(bindparam("ids", expanding=True))
-                for r in c.execute(q, {"v": self.version, "ids": list(ids)}).mappings():
-                    self.places[r["id"]] = _place(r)
+                for p in _catalogue_places(c, c.execute(q, {"v": self.version, "ids": list(ids)}).mappings(), self.version):
+                    self.places[p["poi_id"]] = p
 
     # ---------------------------------------------------------------- tools
     def get_plan(self) -> dict:
@@ -91,7 +118,8 @@ class TripData:
         limit = max(1, min(int(limit or 5), 8))
 
         def ok(p):
-            return (p["poi_id"] not in used and (kind is None or p["kind"] == kind)
+            return (not p.get("tourism_excluded") and not is_lodging(p)
+                    and p["poi_id"] not in used and (kind is None or p["kind"] == kind)
                     and (indoor is None or p["indoor_guess"] == indoor)
                     and (max_walking is None or (p["walking_level"] if p["walking_level"] is not None else 1) <= max_walking))
 
@@ -107,8 +135,8 @@ class TripData:
             with engine.connect() as c:
                 rows = c.execute(text(f"SELECT {PLACE_COLS} FROM pois WHERE {' AND '.join(where)} ORDER BY id LIMIT 400"),
                                  args).mappings().all()
-            for r in rows:
-                p = _place(r)
+                catalogue = _catalogue_places(c, rows, self.version)
+            for p in catalogue:
                 if ok(p) and p["poi_id"] not in {x["poi_id"] for x in picks}:
                     picks.append(p)
                     self.places.setdefault(p["poi_id"], p)
@@ -120,6 +148,9 @@ class TripData:
 
     def check_hours(self, poi_id: str, day: str, start: str, duration_min: int = 90) -> dict:
         """Ask the availability checker. available: true / false / null (= hours unknown, not closed)."""
+        place = self.places.get(poi_id, {})
+        if place.get("tourism_excluded") or is_lodging(place):
+            return {"poi_id": poi_id, "available": None, "reason": "Lodging is not a tourist visit"}
         try:
             date.fromisoformat(day)
             r = httpx.post(f"{AVAILABILITY_URL}/availability/check", timeout=8,
@@ -152,6 +183,8 @@ class TripData:
             pid, start = a.get("poi_id"), a.get("start")
             if pid in used or pid not in self.places or not start:
                 return None, "it suggested a place that is unknown or already in the plan"
+            if self.places[pid].get("tourism_excluded") or is_lodging(self.places[pid]):
+                return None, "lodging is not a tourist visit"
             hours = self.check_hours(pid, day, start, self.places[pid].get("duration_min") or 90)
             if hours["available"] is False:
                 return None, f"{self.places[pid]['name']} is not open then ({hours['reason']})"
