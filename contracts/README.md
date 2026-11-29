@@ -32,7 +32,7 @@ processing a request. Typed optimizer contracts define scheduling facts and rout
 | Mock planner | Mock `POST /plans` | `plans.*.json`; incompatible with optimizer requests |
 
 The backend supplies `poi_snapshot` for the real recommender: an array of
-`{place_id, place_name, category_name, dataset_version, latitude, longitude, enriched_metadata, food, cafe,
+`{place_id, place_name, category_name, dataset_version, latitude, longitude, enriched_metadata, feature_rules, food, cafe,
 nature, history, art, shopping, activity, entertainment, relax, festival}`.
 It comes from the database's version-aware LEFT JOIN. Each row must have the
 request's exact `dataset_version`. The request (including taste keywords, options and POI
@@ -42,6 +42,9 @@ service's configured CSV and require its dataset version. Existing
 E5 hybrid. Additive scoring/fallback/status diagnostics are described in
 [E5 integration](../docs/e5_hybrid.md). Group/list/utility fields are preserved;
 hybrid satisfaction display fields are null. AWM comparisons require feature scores.
+The application excludes lodging from tourist candidates and reports E1 removals
+with `rule=lodging`. Its place representation uses `duration_min=null` and
+`field_status.duration=NOT_APPLICABLE` for lodging; catalogue records are retained.
 
 Availability checks carry `dataset_version` on each check (or at request level).
 Omitting it uses ACTIVE only for standalone current-place checks. Responses use
@@ -54,6 +57,10 @@ ID alone and do not provide historical operating-schedule snapshots.
 The optimizer uses `optimizer-1.0`: explicit dated windows, endpoint IDs,
 group budget, transport, directed evidenced routes, member constraints and pinned
 operating facts. The example files are **synthetic testing examples only**.
+The optional `walking_retention` date-to-POI map binds a less-walking request's
+soft preference for existing seated stops. It is separate from hard place locks;
+omitting it preserves ordinary planning behavior. See
+[walking and confirmation policy](../docs/conversation_state_and_replanning.md).
 Missing production facts must not be copied from them. The legacy request cannot
 be upgraded by adding defaults. See [optimizer integration requirements](../docs/optimizer.md).
 

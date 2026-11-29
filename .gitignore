@@ -3,6 +3,10 @@
 
 # Python
 .venv/
+# Nested notebook/research environments are local, just like the root environment.
+**/.venv*/
+**/*-venv/
+.ipynb_checkpoints/
 __pycache__/
 *.pyc
 

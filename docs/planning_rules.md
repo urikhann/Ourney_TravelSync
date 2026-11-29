@@ -16,6 +16,16 @@ These are configurable assumptions, not measured venue facts. Per-place
 overrides accept 1–1440 minutes and record their source. Retrieval and scheduling
 use the same values.
 
+Hot springs and jjimjilbangs use an estimated 180 minutes when identified by
+their name, source category or detailed category. This includes separately
+classified bathing attractions inside hotels. User overrides still take priority.
+
+Lodging, including caravan, camping and glamping sites, is excluded from tourist
+recommendations, must-visit selection and replacement candidates. Place details
+show visit duration as not applicable. Check-in and checkout are not tourist
+opening hours. Catalogue records and previously saved schedules remain intact;
+overnight accommodation and campground day-use planning are not implemented.
+
 Search the pinned catalogue by name to add a must-visit place and select its day.
 A locked place is included or planning reports a conflict; it is never silently dropped.
 
@@ -41,6 +51,10 @@ number of visits with missing fees. Unknown fees are not marked free.
 Walking/transit, weather forecasts, accessibility assistance, reservations, and
 adjustable pace are not supported planning features. Chat can request estimated
 indoor alternatives or less walking through the existing replanning workflow.
+Less-walking requests favor retaining existing low-walking meals, cafés and
+evening stops. A removal must justify a penalty equivalent to 10 walking minutes
+per seated stop. The reply shows walking estimates separately from those
+penalties; driving time is not walking. See [walking policy](conversation_state_and_replanning.md#weather-and-walking-shortcuts).
 
 Saved plans retain their captured rules. Rebuild an older plan to apply the
 current policy; the itinerary view identifies plans without opening-hours checks.

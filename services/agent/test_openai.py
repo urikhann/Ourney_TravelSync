@@ -16,9 +16,9 @@ def environment(monkeypatch):
     monkeypatch.setenv("AGENT_PROVIDER", "openai")
     monkeypatch.setenv("OPENAI_API_KEY", "test-only")
     monkeypatch.delenv("OPENAI_MODEL", raising=False)
-    # These must never take over a Luna test.
-    monkeypatch.setenv("GROQ_API_KEY", "other-provider-key")
-    monkeypatch.setenv("GEMINI_API_KEY", "other-provider-key")
+    # Individual-adapter tests isolate Luna; ordered fallback has dedicated tests.
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
 
 def client_for(steps, seen):
@@ -61,13 +61,13 @@ def test_luna_tool_roundtrip(language):
 
 
 @pytest.mark.parametrize("failure", [401, 404, 429, 503, httpx.ReadTimeout("private-provider-payload")])
-def test_luna_failure_never_switches_model_or_leaks_payload(monkeypatch, failure):
+def test_luna_failure_uses_rules_when_backups_are_unconfigured(monkeypatch, failure):
     fixture = json.loads(trial_models.FIXTURE.read_bytes())
     monkeypatch.setattr(brain, "TripData", lambda _: trial_models.TrialData(fixture, {}))
     seen = []
     out = brain.turn(trial_models.trial_request(fixture["cases"][1], "en"),
                      client=client_for([failure], seen))
-    assert len(seen) == 1  # No hidden retry or Gemini/Groq backup.
+    assert len(seen) == 1  # No hidden retry or unconfigured provider request.
     assert out["tool_calls"][0]["name"] == "provider_error"
     assert "rules" in [c["name"] for c in out["tool_calls"]]
     assert "private-provider-payload" not in json.dumps(out)
@@ -120,7 +120,7 @@ def test_luna_trial_dry_run_and_missing_key(tmp_path, monkeypatch):
 
 
 def test_luna_live_trial_uses_openai_without_groq_key(tmp_path, monkeypatch):
-    monkeypatch.delenv("GROQ_API_KEY")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.setattr(trial_models, "OpenAIProvider", lambda model: OpenAIProvider(
         model, client=client_for([response([wire_call("answer", {"reply": "Ready"})])], [])))
     output = tmp_path / "mock-live.json"

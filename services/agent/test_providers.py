@@ -202,7 +202,7 @@ def test_settings_missing_key_and_explicit_rules(monkeypatch):
 def test_groq_http_route(fixture_data, monkeypatch):
     from fastapi.testclient import TestClient
     import main
-    monkeypatch.delenv("AGENT_PROVIDER")
+    monkeypatch.setenv("AGENT_PROVIDER", "groq")
     provider = provider_for([response([wire_call("answer", {"reply": "안녕하세요!", "proposal": None})])])
     monkeypatch.setattr(brain, "TripData", lambda _: trial_models.TrialData(fixture_data, {}))
     monkeypatch.setattr(brain, "GroqProvider", lambda *args, **kwargs: provider)

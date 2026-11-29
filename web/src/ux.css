@@ -37,6 +37,13 @@
 .pf-title { font-weight: 750; font-size: 20px; letter-spacing: -0.02em; }
 .pf-step, .pf-more, .pf-days { background: var(--surface); border-radius: var(--r-lg); padding: 16px; }
 .pf-step-head { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; margin-bottom: 12px; }
+.pf-date-selector { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); margin-top: 12px; }
+.pf-date-selector button { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.pf-date-selector button span:last-child { font-size: 11px; font-weight: 500; }
+.pf-day-hint { margin: 12px 0 0; }
+.pf-day-settings { display: grid; gap: 12px; padding: 10px; border: 1px solid #DCE3FF; border-radius: var(--r-lg); background: var(--blue-50); }
+.pf-day-settings > .pf-days { padding: 8px 6px 4px; background: transparent; }
+.pf-day-scope { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; padding: 5px 9px; border-radius: 8px; background: var(--blue-50); color: var(--blue); font-size: 12px; font-weight: 600; }
 .pf-num { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center;
   font-size: 12px; font-weight: 700; flex: none; }
 .pf-label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }

@@ -28,7 +28,9 @@ requires = ["uv_build>=0.12.21,<0.13.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-source-include = ["database/**", "docs/**", "apps/**", "scripts/**", "notebooks/**", "tests/**", "integration_tests/**", ".github/**", ".env.example", "uv.lock"]
+source-include = ["database/**", "docs/**", "apps/**", "scripts/**", "notebooks/compare_recommenders.ipynb", "tests/**", "integration_tests/**", ".github/**", ".env.example", "uv.lock"]
+# Local research environments and notebook caches are never release inputs.
+source-exclude = ["**/.venv*", "**/*-venv", "**/.ipynb_checkpoints", "**/.pytest_cache"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

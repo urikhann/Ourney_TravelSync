@@ -24,7 +24,7 @@ metadata and versioned hours. Ordinary starts validate and reuse the installed s
 | recommender | 8002 | group recommendations (GFAR / AWM) — http://localhost:8002/health |
 | optimizer | 8003 (loopback) | real CP-SAT Module H with E2/E3; called internally by the API |
 | planning-data | 8004 (loopback) | operating facts and directed Kakao driving routes |
-| agent | 8005 (loopback) | Groq primary, Gemini backup and rules fallback |
+| agent | 8005 (loopback) | GPT-6 Luna → Groq Qwen → Gemini → local rules; [provider configuration](services/agent/README.md) |
 | mocks | 8001 | availability checker and test fixtures |
 | db | 5432 | PostgreSQL (user / password / database: `travelsync`) |
 

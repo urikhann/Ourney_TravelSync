@@ -1,7 +1,9 @@
 # Reviewing proposed places
 
-Chat proposals include expandable cards for original, proposed and rescheduled
-places. Each card shows the category and exact visit time before expansion.
+Chat proposals include expandable cards labeled **To be excluded**, **To be
+included** and **Time adjustment**. These mean removed visits, added visits and
+retained visits with changed times, respectively. Each card shows the category
+and exact visit time before expansion.
 Expanded cards show the photo, description, address/map, visit duration, saved
 opening-hours checks, estimated price per person, group recommendation score and
 available recommendation reasons. Missing facts are labeled explicitly; missing

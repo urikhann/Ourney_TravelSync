@@ -10,7 +10,8 @@ so the backend only needs `AGENT_URL=http://localhost:8005`.
 | Providers | `providers.py` | Gemini SDK adapter and Groq/OpenAI Chat Completions adapters |
 | Tools | `tools.py` | read-only: `get_plan`, `find_places`, `check_hours`; `validate` checks every suggestion |
 
-Safety: tools only read. A suggestion is dropped unless the stop exists, is not locked, the place is real and
+Safety: tools read data or prepare confirmation requests; they do not write to the database.
+A suggestion is dropped unless the stop exists, is not locked, the place is real and
 not in the plan, and it is not closed at that time. Member identity fields are replaced by "Member 1, 2…".
 User-written chat text and place facts go to the provider handling the turn.
 
@@ -36,12 +37,17 @@ Examples: `@ai Set the visit duration for Busan Museum to 90 minutes`,
 
 ## Select a provider
 
-`AGENT_PROVIDER` accepts `groq` (default), `gemini`, `openai`, or `rules`. Groq uses `GROQ_API_KEY` and
-`GROQ_MODEL` (default `qwen/qwen3.8-27b`). The default path allows up to five Groq retries per turn
-for retryable provider errors, reusing tool history and applying backoff. When a Gemini key is
-configured, Groq gets up to 120 seconds of the 180-second model budget. Gemini handles the turn if
-Groq is unavailable or cannot finish within its budget. Simple rules answer if both paths fail or
-neither key is configured.
+`AGENT_PROVIDER` accepts `openai` (default), `groq`, `gemini`, or `rules`.
+The default order is GPT-6 Luna (`OPENAI_API_KEY`, `OPENAI_MODEL=gpt-6-luna`),
+Groq Qwen (`GROQ_API_KEY`, `GROQ_MODEL=qwen/qwen3.8-27b`), then Gemini
+(`GEMINI_API_KEY`). Providers without keys are skipped. Local rules answer if no
+configured model succeeds. Explicit `groq` mode uses Qwen then Gemini; `gemini`
+uses Gemini only; `rules` bypasses all models.
+All providers share one 180-second model budget. With all three configured,
+Luna initially receives 90 seconds, Qwen receives 60 if Luna uses its share,
+and Gemini receives the remaining 30. Unused time carries forward. Luna does
+not retry; Qwen allows up to five retries per turn for retryable errors,
+reusing tool history and applying backoff within its remaining budget.
 Each model request can wait up to 60 seconds, bounded by the remaining model budget.
 The API waits up to 210 seconds for the agent (`AGENT_TIMEOUT_SECONDS`), leaving headroom
 for tool execution and final validation. Restart/rebuild both the agent and API after updating.
@@ -50,11 +56,13 @@ Keys belong only in the ignored root `.env`, exported environment, or deployment
 For Docker, set these entries in the root `.env`, then rebuild the agent:
 
 ```dotenv
-AGENT_PROVIDER=groq
+AGENT_PROVIDER=openai
+OPENAI_MODEL=gpt-6-luna
 GROQ_MODEL=qwen/qwen3.8-27b
 ```
 
-Supply `GROQ_API_KEY` for Qwen and `GEMINI_API_KEY` to enable the Gemini backup.
+Supply `OPENAI_API_KEY` for Luna, `GROQ_API_KEY` for Qwen backup, and
+`GEMINI_API_KEY` for the last model fallback.
 
 ```powershell
 docker compose up -d --build agent
@@ -64,7 +72,7 @@ docker compose up -d --build agent
 An invalid provider reports `ok: false`. Model failures produce sanitized `provider_error` tool summaries if the turn goes to rules. Explicit Gemini mode retains its
 legacy `gemini_error` name. Model responses never execute arbitrary functions: the shared loop
 dispatches only the allowlisted read tools and validates suggestions through `TripData.validate`.
-Groq additionally validates argument schemas and requires one complete swap at the original start time.
+Groq and OpenAI validate argument schemas and require one complete swap at the original start time.
 
 ## Paired Korean/English trials
 
@@ -77,13 +85,15 @@ python services/agent/trial_models.py --live --output output/agent-trials/live-0
 ```
 
 The default dry run lists 32 planned turns, all marked `not_run`: eight synthetic scenarios in both
-languages, each sent to both candidates. `--live` calls Groq directly; it never writes production chat,
+languages, with both candidates selected. In live mode, greetings and context-free
+ambiguous requests are handled locally without a model request. Admitted turns
+call Groq directly; the runner never writes production chat,
 reads the app database, calls the availability service, or substitutes rules/Gemini responses. It uses
 the production tool and validation methods over in-memory synthetic places and fixed hours.
 The cases cover greetings, rain, walking, locked stops, unknown/closed hours, ambiguity, and no plan.
 
 Each model receives the same system prompt, tool schemas, case context, temperature 0.2, low reasoning
-effort, 2,048 completion-token cap, six-step bound, and 180-second loop budget. HTTP calls use at most
+effort, 8,192 completion-token cap, six-step bound, and 180-second loop budget. HTTP calls use at most
 60-second timeouts; blocking I/O and final validation can extend elapsed time beyond the loop budget.
 The first model alternates across cases/languages/repeats. `--repeats 3` repeats the paired set;
 `--models MODEL_A MODEL_B` overrides the two candidate IDs if availability changes.
@@ -128,9 +138,9 @@ and confirmation flow. [OpenAI's Luna documentation](https://developers.openai.c
 requires `reasoning_effort=none` for Chat Completions function calling. The adapter
 sets that value, requires a tool call, disables parallel calls, caps each request
 at 60 seconds and each turn at 180 seconds, and allows up to 8,192 output tokens
-per request. It does not retry or switch to Gemini/Groq. In the app, a failed
-request produces a sanitized `provider_error` and the existing labelled rules
-fallback; a missing Luna key also reports a provider error.
+per request. It does not retry. In the app, a failed Luna turn falls through to
+Qwen and then Gemini when their keys are configured. If all models fail, the
+response includes a sanitized `provider_error` and the labelled rules fallback.
 
 For a small synthetic smoke test, using a Python environment with
 `services/agent/requirements.txt` installed, export `OPENAI_API_KEY` in the current
@@ -152,9 +162,9 @@ Use a new output filename for each run. Its live mode reads exported environment
 variables, not `.env` automatically; export the key again in a new shell when needed.
 These fixtures assess tool behavior, not real itinerary feasibility or model quality.
 
-To switch back, set `AGENT_PROVIDER=groq` in `.env` and in the current shell
+To select Qwen as primary explicitly, set `AGENT_PROVIDER=groq` in `.env` and in the current shell
 (`$env:AGENT_PROVIDER = 'groq'`), then recreate the agent with the Compose command
-above. The default provider remains Groq when no explicit selection is supplied.
+above. Without an explicit selection, Luna is primary.
 
 ## Run locally
 
@@ -162,7 +172,7 @@ above. The default provider remains Groq when no explicit selection is supplied.
 cd services/agent
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-export GEMINI_API_KEY=...   # free key from https://aistudio.google.com/apikey (leave out to use rules)
+export OPENAI_API_KEY=...   # Optional GROQ_API_KEY and GEMINI_API_KEY enable backups
 DATABASE_URL=sqlite:///../../api/travelsync.db AVAILABILITY_URL=http://localhost:8001 uvicorn main:app --port 8005
 ```
 

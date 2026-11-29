@@ -1,6 +1,6 @@
 """Offline, identical-fixture engine comparison; not a live latency benchmark.
 
-Run: python scripts/benchmark_localized_repair.py --output docs/localized_repair_benchmark.json
+Run: python scripts/benchmark_localized_repair.py --output output/localized_repair_benchmark.json
 The legacy baseline is the full multi-day solve with retained visits locked by date.
 Service retrieval/enrichment, voting time, and network latency are outside this measurement.
 """

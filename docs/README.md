@@ -15,6 +15,7 @@
 | Collect or import data | [Data workflows](data_workflows.md), [enrichment](poi_enrichment.md), [metadata](poi_metadata.md), [normalized hours](normalized_operating_hours.md) |
 | Work with schemas | [Service contracts](../contracts/README.md), [database contracts](../database/CONTRACTS.md), [migrations](../database/migrations/README.md) |
 | Run checks | [Testing](optimizer_verification.md), [CI workflows](../.github/workflows) |
+| Maintain the repository | [Source, local files and retained tools](repository_maintenance.md) |
 
 The application API and standalone recommendation package have separate database
 schemas. Follow the guide for the component being configured. Local generated

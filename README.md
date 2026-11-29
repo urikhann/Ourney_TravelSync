@@ -27,6 +27,8 @@ The app supports driving itineraries, optional breakfast/evening stops, protecte
 visits and group-approved changes. Known hours constrain visits; unknown or
 provisional hours retain warnings. Budget enforcement is outside the app's scope.
 Full setup, configuration and architecture guides are indexed in [docs](docs/README.md).
+For retained scripts, compatibility fixtures and local build files, see
+[repository maintenance](docs/repository_maintenance.md).
 
 ## Install the Python package
 
@@ -118,8 +120,9 @@ provenance and the distinction between external place IDs and database UUIDs.
 The enriched snapshot preserves the previous 29 core columns and adds 43 metadata
 and provenance fields. Loaders retain all fields; database imports store the additions
 in `enriched_metadata`. Existing package databases require migration 003 before import.
-Existing API databases require an explicit CSV import with the new version
-`busan-enriched-v3`; startup seeds only an empty database.
+For the application database, install and activate the selected
+[deployment snapshot](docs/deployment_snapshot.md), including its versioned metadata
+and schedules. A standalone V3 CSV import is not a substitute for that workflow.
 
 Feature order: `food, cafe, nature, history, art, shopping, activity,
 entertainment, relax, festival`. POIs have independent binary labels, at least one

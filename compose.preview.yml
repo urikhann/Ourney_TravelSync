@@ -1,4 +1,4 @@
-# Local preview overrides: avoid stale .env values hiding the routing fix.
+# Optional local preview overrides for candidate and routing request limits.
 services:
   recommender:
     environment:

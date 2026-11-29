@@ -101,6 +101,7 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
 
   const cur = sameAll ? 0 : editing;
   const row = daily[cur];
+  const dayScope = dates.length > 1 && sameAll ? t("All days") : fmtDate(row.date);
   const set = (patch: Partial<Day>) => setDaily(daily.map((d, j) => (j === cur ? { ...d, ...patch } : d)));
 
   const submit = () => {
@@ -126,6 +127,7 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
         <div className="muted small">{t("Two quick choices. TravelSync picks the places and the order.")}</div>
       </div>
 
+      <div className="pf-day-settings" role="group" aria-label={t("Times and places · {day}", { day: dayScope })}>
       {dates.length > 1 && (
         <div className="pf-days">
           <label className="pf-switch">
@@ -136,22 +138,26 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
             <span className="track" aria-hidden="true" /> {t("Same times and places every day")}
           </label>
           {!sameAll && (
-            <div className="seg" style={{ gridTemplateColumns: `repeat(${dates.length}, 1fr)`, marginTop: 10 }}>
-              {dates.map((d, i) => <button key={d} type="button" className={i === editing ? "on" : ""} onClick={() => setEditing(i)}>{t("Day {n}", { n: i + 1 })} · {weekday(d)}</button>)}
+            <div className="seg pf-date-selector" role="group" aria-label={t("Choose a day for times and places")}>
+              {dates.map((d, i) => <button key={d} type="button" aria-pressed={i === editing} className={i === editing ? "on" : ""} onClick={() => setEditing(i)}><span>{t("Day {n}", { n: i + 1 })}</span><span>{fmtDate(d)}</span></button>)}
             </div>
           )}
+          <p className="muted small pf-day-hint">{sameAll
+            ? t("The times and start/finish places below apply to every day.")
+            : t("Choose a day above to set both its times and its start/finish places.")}</p>
         </div>
       )}
 
       <section className="pf-step">
-        <div className="pf-step-head"><span className="pf-num">1</span>{t("When are you out?")}
-          {!sameAll && <span className="muted tiny" style={{ marginLeft: "auto" }}>{fmtDate(row.date)}</span>}</div>
+        <div className="pf-step-head"><span className="pf-num">1</span>{t("When are you out?")}</div>
+        <div className="pf-day-scope"><Clock size={13} aria-hidden="true" />{dayScope}</div>
         <TimeChips key={`s${cur}`} label={t("Leave at")} value={row.start} presets={LEAVE} onChange={(v) => set({ start: v })} />
         <TimeChips key={`e${cur}`} label={t("Back by")} value={row.end} presets={BACK} midnight onChange={(v) => set({ end: v })} />
       </section>
 
       <section className="pf-step">
         <div className="pf-step-head"><span className="pf-num">2</span>{t("Where do you start and finish?")}</div>
+        <div className="pf-day-scope"><MapPin size={13} aria-hidden="true" />{dayScope}</div>
         <PlaceButton icon={<MapPin size={17} />} label={t("Start")} value={row.from} onClick={() => setPicker("from")} />
         <label className="pf-switch" style={{ margin: "12px 2px" }}>
           <input type="checkbox" checked={sameEnd} onChange={(e) => setSameEnd(e.target.checked)} />
@@ -161,6 +167,7 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
         <div className="row muted tiny" style={{ marginTop: 8, gap: 6 }}><Car size={13} style={{ flex: "none" }} /> {t("Travel between places is by car (Kakao driving routes).")}</div>
       </section>
 
+      </div>
       <details className="pf-more">
         <summary>{t("More options")} <span className="muted tiny">{t("must-visit places, visit time")}</span></summary>
         <label className="pf-switch" style={{ marginTop: 12 }}>
@@ -219,7 +226,7 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
       </button>
       <ErrorBox error={generate.error ? message(generate.error) : null} />
 
-      <LocationPicker tripId={tripId} open={picker !== null} title={picker === "to" ? t("Where do you finish?") : t("Where do you start?")}
+      <LocationPicker tripId={tripId} open={picker !== null} title={`${picker === "to" ? t("Where do you finish?") : t("Where do you start?")} · ${dayScope}`}
         onClose={() => setPicker(null)} onPick={(p) => set(picker === "to" ? { to: p } : { from: p })} />
     </form>
   );

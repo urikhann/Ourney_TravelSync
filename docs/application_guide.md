@@ -17,9 +17,14 @@
    itinerary and its votes.
 7. Review the stops, unknown-hours warnings, cost subtotal, and solver status,
    then vote on the saved plan.
-8. Open **Your day at a glance ? View map** to explore saved visits. Use chat
+8. Open **Your day at a glance → View map** to explore saved visits. Use chat
    for a validated replacement or replanning proposal, review its place details,
    and obtain the separate group approval before applying it.
+
+Proposal cards identify visits **To be excluded**, **To be included**, or a
+**Time adjustment**. Exclusions apply to that proposed schedule, not the catalogue.
+The saved plan changes only after group approval, and the Original plan remains
+available. See [proposal details](proposal_place_details.md).
 
 ## How the components work
 

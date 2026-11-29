@@ -1,9 +1,13 @@
 # Official POI snapshot
 
-The current default is `travelsync_poi_metadata_enriched_v3.csv`, containing 3,570 POIs, 72 columns, SHA256
+The standalone Python loader and CLI default to `travelsync_poi_metadata_enriched_v3.csv`, containing 3,570 POIs, 72 columns, SHA256
 `3e35a4722b71d788d63c9ac1e4b5060c1df931a54cec739d7475389f404ec5e9`. It preserves every row and all 29 core
 columns of the v2 snapshot below, adding 43 metadata and provenance columns.
-The loader retains all columns; scoring still uses the same ten binary features.
+The loader retains all columns and the same ten binary feature labels. E5 hybrid
+also uses retained metadata for semantic relevance; see [E5 scoring](../../../docs/e5_hybrid.md).
+The application uses its separately selected deployment snapshot: Compose defaults
+to V4, while V5 requires explicit selection and activation. See
+[dataset snapshots](../../../docs/dataset_snapshots.md).
 Database imports retain the additions in `enriched_metadata`. Operating text and
 verification fields remain source metadata; they do not establish availability.
 

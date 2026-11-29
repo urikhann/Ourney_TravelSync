@@ -1,11 +1,11 @@
-"""The agent's "brain": replaceable Gemini/Groq adapters and a rules fallback.
+"""The agent's brain: Luna, Groq Qwen, Gemini and local rules.
 
 One turn:
   1. The selected model reads recent chat and calls tools (get_plan, find_places, check_hours)
   2. it finishes by calling `answer` with a short reply and, optionally, one suggested change
   3. our code checks the suggestion (real stop, real place, not closed) before the group ever sees it
 
-Groq Qwen is the default. Gemini can answer when Groq is unavailable, followed by rules.
+Luna is primary, Groq Qwen is the fallback, and Gemini is the last model resort.
 """
 import json
 from copy import deepcopy
@@ -44,7 +44,6 @@ log = logging.getLogger("uvicorn.error")
 MAX_STEPS = 6
 DEADLINE_SECONDS = 180  # leave headroom within the backend's 210-second wait
 GROQ_RETRIES = 5  # shared across all model requests in a turn
-GROQ_SECONDS_WITH_BACKUP = 120  # reserve the remaining minute for Gemini
 
 SYSTEM = """You are TravelSync, the assistant inside a group-travel planning app for Busan.
 The group chats; you are only called when someone asks you.
@@ -327,15 +326,17 @@ def gemini_turn(req: dict, data: TripData, client=None, model: str = GEMINI_MODE
 
 
 def provider_settings() -> dict:
-    """Resolve the primary provider and whether Gemini is available as a backup."""
-    provider = os.getenv("AGENT_PROVIDER", "groq").strip().lower()
-    model = (os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL) if provider == "groq"
-             else os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL) if provider == "openai"
-             else GEMINI_MODEL if provider == "gemini" else None)
-    configured = provider in ("gemini", "groq", "openai", "rules")
-    enabled = configured and provider != "rules" and bool(os.getenv(f"{provider.upper()}_API_KEY"))
-    return {"provider": provider, "model": model, "enabled": enabled, "configured": configured,
-            "gemini_backup": provider == "groq" and bool(os.getenv("GEMINI_API_KEY"))}
+    """Resolve the selected primary and keyed providers in fallback order."""
+    provider = os.getenv("AGENT_PROVIDER", "openai").strip().lower()
+    models = {"openai": os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL),
+              "groq": os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL), "gemini": GEMINI_MODEL}
+    chains = {"openai": ("openai", "groq", "gemini"), "groq": ("groq", "gemini"),
+              "gemini": ("gemini",), "rules": ()}
+    available = [p for p in chains.get(provider, ()) if os.getenv(f"{p.upper()}_API_KEY", "").strip()]
+    return {"provider": provider, "model": models.get(provider), "models": models,
+            "enabled": provider in available, "configured": provider in chains,
+            "available": available,
+            "gemini_backup": provider in ("openai", "groq") and "gemini" in available}
 
 
 # ---------------------------------------------------------------- rules fallback (no LLM)
@@ -505,28 +506,45 @@ def turn(req: dict, client=None) -> dict:
     data.protection = req.get("protection", {})
     settings = provider_settings()
     provider = settings["provider"]
-    if provider != "rules" and (provider == "openai" or client is not None or settings["enabled"] or settings["gemini_backup"]
-                                or not settings["configured"]):
+    available = list(settings["available"])
+    if client is not None and provider in settings["models"]:
+        available = [provider, *[p for p in available if p != provider]]
+    if provider != "rules" and (provider == "openai" or available or not settings["configured"]):
         try:
             if not settings["configured"]:
                 raise ProviderError()
-            if provider == "gemini":
-                return gemini_with_fallback(req, data, client)
-            if provider == "openai":
-                return model_turn(req, data, OpenAIProvider(settings["model"], client=client))
+            if not available:
+                raise ProviderError(401)
             started = time.monotonic()
-            if settings["enabled"] or client is not None:
+            last_error = None
+            for index, selected in enumerate(available):
+                elapsed = time.monotonic() - started
+                remaining = DEADLINE_SECONDS - elapsed
+                if remaining <= 0:
+                    raise TimeoutError("Model took too long")
                 try:
-                    groq = GroqProvider(settings["model"], client=client, retries=GROQ_RETRIES)
-                    budget = GROQ_SECONDS_WITH_BACKUP if settings["gemini_backup"] else DEADLINE_SECONDS
-                    return model_turn(req, data, groq, started=started, deadline_seconds=budget)
+                    selected_client = client if selected == provider else None
+                    if selected == "gemini":
+                        out = gemini_with_fallback(req, data, selected_client, started=started)
+                    else:
+                        # Weighted shares reserve time for every configured backup.
+                        # Three available providers initially receive 90/60/30 s;
+                        # unused time is shared by the remaining providers.
+                        slots = len(available) - index
+                        allowance = remaining * 2 / (slots + 1)
+                        adapter = (OpenAIProvider(settings["models"][selected], client=selected_client)
+                                   if selected == "openai" else
+                                   GroqProvider(settings["models"][selected], client=selected_client, retries=GROQ_RETRIES))
+                        out = model_turn(req, data, adapter, started=started,
+                                         deadline_seconds=elapsed + allowance)
+                    if selected != provider:
+                        out["tool_calls"].insert(0, {"name": "model", "summary":
+                            "Used Groq backup" if selected == "groq" else "Used Gemini backup"})
+                    return out
                 except (ProviderError, TimeoutError) as error:
-                    if not settings["gemini_backup"]:
-                        raise
-                    log.warning("agent fallback to Gemini: %s", provider_failure_summary(error))
-            out = gemini_with_fallback(req, data, started=started)
-            out["tool_calls"].insert(0, {"name": "model", "summary": "Used Gemini backup"})
-            return out
+                    last_error = error
+                    log.warning("agent provider failed: provider=%s %s", selected, provider_failure_summary(error))
+            raise last_error or ProviderError()
         except Exception as e:  # Use rules when the model request fails.
             out = rules_turn(req, data)
             summary = provider_failure_summary(e)
