@@ -37,6 +37,27 @@ DOMAIN = re.compile(
     r"영업|운영\s*시간|휴무|문을\s*연|잠금|잠긴|잠가|잠궈|고정|머물|"
     r"추천|선호|투표|승인|그룹|구성원|바뀌었)")
 
+PACKING = re.compile(
+    r"\b(?:what|which)\b.{0,60}\b(?:bring|pack|take with (?:me|us))\b|\bpacking list\b|"
+    r"준비물|챙겨\s*(?:가|갈|야)|(?:뭐|뭘|무엇을?)\s*(?:가져가|챙겨)")
+CLOTHING = re.compile(
+    r"\b(?:what|which)\b.{0,65}\b(?:wear|clothes|clothing|outfit|dress)\b|\bhow\b.{0,40}\bdress\b|"
+    r"\b(?:clothing|outfit)\s+(?:tips|recommendations|suggestions)\b|"
+    r"옷차림|복장|(?:뭐|뭘|무엇을?|어떻게|어떤\s*옷|옷은?)\s*입")
+NON_TRIP_OCCASION = re.compile(r"\b(?:job interview|wedding|prom|costume)\b|면접|결혼식|코스튬")
+
+
+def preparation_kind(text):
+    value = normalized(text)
+    if UNRELATED.search(value) or NON_TRIP_OCCASION.search(value):
+        return None
+    if CLOTHING.search(value):
+        return "clothing"
+    if PACKING.search(value):
+        return "packing"
+    return None
+
+
 SMALL_TALK = re.compile(
     r"(?:hello(?: again)?|hi|hey|thanks?(?: you)?|thank you|good (?:morning|afternoon|evening)|"
     r"안녕(?:하세요)?|고마워(?:요)?|감사합니다)[\s!.?~]*")
@@ -58,19 +79,19 @@ def local_response(req):
     if not UNRELATED.search(text):
         if SMALL_TALK.fullmatch(text) or HELP.fullmatch(text):
             reason = "local_help"
-        elif DOMAIN.search(text):
+        elif DOMAIN.search(text) or preparation_kind(text):
             return None
         elif FOLLOWUP.fullmatch(text):
             # Only a bounded follow-up to the latest user request can inherit scope.
             previous = next((m for m in reversed(req.get("recent_messages", []))
                              if m.get("kind") == "user"), None)
             prior = normalized(previous.get("text", "")) if previous else ""
-            if DOMAIN.search(prior) and not UNRELATED.search(prior):
+            if (DOMAIN.search(prior) or preparation_kind(prior)) and not UNRELATED.search(prior):
                 return None
     reply = (
-        "TravelSync의 여행 일정, 장소 추천·교체, 운영시간, 방문 시간·잠금, 그룹 투표와 앱 기능을 도와드려요. 어떤 도움이 필요한가요?"
+        "TravelSync의 여행 일정, 장소 추천·교체, 운영시간, 준비물과 옷차림, 방문 시간·잠금, 그룹 투표를 도와드려요. 어떤 도움이 필요한가요?"
         if korean else
-        "I can help with TravelSync trip plans, place recommendations and replacements, opening hours, visit durations and locks, group votes, and app features. What would you like help with?"
+        "I can help with TravelSync trip plans, places, opening hours, packing and clothing, visit durations and locks, and group votes. What would you like help with?"
     )
     return {"reply": reply, "proposal": None, "needs_clarification": True,
             "tool_calls": [{"name": "scope_guard", "summary":

@@ -33,12 +33,18 @@ router = APIRouter(tags=["chat"])
 AGENT_NAME = "TravelSync"
 MENTION = re.compile(r"^\s*@(travelsync|ai|ts)(?=\s|$)", re.IGNORECASE)
 PAGE = 200
-CONTEXT = 10  # recent messages the agent may see (contract: recent_messages)
+CONTEXT = 32  # recent messages eligible for the agent context
+PLANNING_CONFIRMATION = re.compile(
+    r"\b(?:would you like me to|shall I|should I|do you want me to)\s+"
+    r"(?:find|look for|search for|prepare|draft|propose|apply|change|replace|remove|add|replan|lock|unlock|update)\b|"
+    r"(?:검색|찾아|추천|교체|대체|변경|추가|삭제|재계획|잠금|적용)[^.!?]{0,30}(?:할까요|원하시나요|하시겠어요)",
+    re.I,
+)
 
 
 class ChatIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    text: str = Field(min_length=1, max_length=2000)
+    text: str = Field(min_length=1, max_length=4000)
     trigger: Literal["MESSAGE", "MENTION", "QUICK_ACTION"] = "MESSAGE"
     reply_to: int | None = Field(default=None, ge=1)
     language: Literal["en", "ko"] | None = None
@@ -75,8 +81,6 @@ def wants_agent(body: ChatIn) -> bool:
 
 async def ask_agent(db: Session, trip: Trip, msg: ChatMessage, *, reply_to=None) -> dict:
     """Send one request to the agent service. Returns the `agent` field saved on the reply message."""
-    recent = db.scalars(select(ChatMessage).where(ChatMessage.trip_id == trip.id, ChatMessage.id < msg.id)
-                        .order_by(ChatMessage.id.desc()).limit(CONTEXT)).all()
     plan, plan_run = proposals.published_plan(db, trip.id)
     answer = await conversation.route(db, trip, msg, plan, plan_run, reply_to)
     if answer is not None:
@@ -85,12 +89,17 @@ async def ask_agent(db: Session, trip: Trip, msg: ChatMessage, *, reply_to=None)
             if action:
                 answer = conversation.date_question(answer, plan, plan_run, msg, action)
         return attach_proposal(db, plan, plan_run, answer)
+    recent = db.scalars(select(ChatMessage).where(ChatMessage.trip_id == trip.id, ChatMessage.id < msg.id)
+                        .order_by(ChatMessage.id.desc()).limit(CONTEXT)).all()
+    saved = (plan_run.optimizer_request or {}) if plan_run else {}
     payload = {
         "reply_language": getattr(msg, "reply_language", None),
         "trip_id": trip.id,
         "itinerary_id": plan.id if plan else None,
         "protection": protection_description(plan, plan_run, db, replacements.current_time()) if plan else {},
         "applied_changes": proposals.applied_changes(db, trip.id, plan_run.id) if plan else [],
+        "planning_settings": {k: saved[k] for k in ("daily_composition", "transport_mode", "max_leg_minutes",
+            "max_total_walk_minutes", "enforce_opening_hours", "allow_unknown_opening_hours", "optimize_travel") if k in saved},
         "message": {"id": msg.id, "user_id": msg.author_id, "text": msg.text, "sent_at": msg.created_at.isoformat()},
         "recent_messages": [{"id": r.id, "user_id": r.author_id, "kind": r.kind, "text": r.text,
                              "sent_at": r.created_at.isoformat()} for r in reversed(recent)],
@@ -114,7 +123,7 @@ async def ask_agent(db: Session, trip: Trip, msg: ChatMessage, *, reply_to=None)
     pending = out.get("pending_action")
     if pending:
         return conversation.question(db, trip, msg, plan, plan_run, pending, answer["reply"])
-    if not answer["proposal"] and re.search(r"would you like|shall I|should I|do you want|할까요|원하시나요|하시겠어요", answer["reply"], re.I):
+    if not answer["proposal"] and PLANNING_CONFIRMATION.search(answer["reply"]):
         return {**planning_actions.failure("no_pending_action", conversation.korean(msg)),
                 "reason": "unstructured_confirmation", "diagnostic_code": "unstructured_confirmation"}
     answer = await replacements.validate_proposal(db, trip, msg, plan, plan_run, answer)

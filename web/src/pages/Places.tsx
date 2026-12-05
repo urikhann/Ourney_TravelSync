@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Info, Plus, ShieldCheck, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Check, Info, Plus, SlidersHorizontal, Sparkles } from "lucide-react";
 import { ApiError, api, message } from "../api";
-import type { GroupPick, Method, Recommendations, RecommendationSelection, Trip } from "../types";
+import type { GroupPick, Recommendations, RecommendationSelection, Trip } from "../types";
 import { ErrorBox, Loading, pct, reasonText, won } from "../ui";
 import { t as tr } from "../i18n";
 import TopBar from "../components/TopBar";
@@ -20,10 +20,6 @@ const FILTERS: { key: Filter; label: string; has: string[] }[] = [
   { key: "culture", label: "Culture", has: ["history", "art", "festival"] },
   { key: "nature", label: "Nature", has: ["nature", "relax"] },
 ];
-const METHODS: { key: Method; label: string }[] = [
-  { key: "gfar", label: "Fair (GFAR)" }, { key: "awm", label: "No misery (AWM)" }, { key: "average", label: "Average" },
-];
-
 const tripDates = (t?: Trip) => {
   if (!t) return [];
   const out: string[] = [];
@@ -48,15 +44,16 @@ export default function Places() {
     queryFn: () => api.get<Recommendations>(`/trips/${id}/recommendations/latest`),
     retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 1,
   });
-  const rerun = useMutation({
-    mutationFn: (method: Method) => api.post<Recommendations>(`/trips/${id}/recommendations`, { method }),
+  const generate = useMutation({
+    mutationFn: () => api.post<Recommendations>(`/trips/${id}/recommendations`, { method: "gfar" }),
     onSuccess: (r) => qc.setQueryData(["recs", id], r),
   });
 
-  const r = recs.data;
+  const r = recs.data?.method === "gfar" ? recs.data : undefined;
   const selected = selection?.runId === r?.run_id ? selection?.places ?? [] : [];
-  const canSelect = trip.data?.is_owner && r?.method === "gfar";
-  const none = recs.error instanceof ApiError && recs.error.status === 404;
+  const canSelect = trip.data?.is_owner;
+  const loadError = recs.error instanceof ApiError && recs.error.status === 404 ? null : recs.error;
+  const error = generate.error ?? loadError;
   const f = FILTERS.find((x) => x.key === filter)!;
   const list: GroupPick[] = (r?.group ?? []).filter((x) => filter === "all" || x.place?.features.some((c) => f.has.includes(c)));
   const open = r?.group.find((x) => x.poi_id === openPoi);
@@ -67,34 +64,16 @@ export default function Places() {
     <>
       <TopBar title={tr("Picked for your group")} back={`/trips/${id}`} right={right} />
       <main className="content">
-        {recs.isLoading ? <Loading /> : none || !r ? (
+        {recs.isLoading ? <Loading /> : !r ? (
           <div className="empty">
             <div className="ic"><Sparkles size={30} /></div>
             <div className="title" style={{ fontSize: 18 }}>{tr("No recommendations yet")}</div>
             <p className="muted small">{tr("Once everyone has answered, run the recommender.")}</p>
-            <button className="btn blue" onClick={() => rerun.mutate("gfar")} disabled={rerun.isPending}>{tr("Get recommendations")}</button>
-            <div style={{ marginTop: 10 }}><ErrorBox error={rerun.error ? message(rerun.error) : null} /></div>
+            <button className="btn blue" onClick={() => generate.mutate()} disabled={generate.isPending}>{tr("Get recommendations")}</button>
+            <div style={{ marginTop: 10 }}><ErrorBox error={error ? message(error) : null} /></div>
           </div>
         ) : (
           <>
-            <div className="banner green" style={{ marginBottom: 10 }}>
-              <ShieldCheck size={20} color="var(--green)" />
-              <div className="grow">
-                {r.method === "gfar"
-                  ? <><b>{tr("Fair for everyone.")}</b> {tr("Each pick goes to whoever is least served so far.")}</>
-                  : r.method === "awm"
-                    ? <><b>{tr("No one unhappy.")}</b> {tr("Places anyone would score too low are removed, then the best average wins.")}</>
-                    : <><b>{tr("Plain average.")}</b> {tr("For comparison: the most popular places, no turn-taking.")}</>}
-              </div>
-            </div>
-            <div className="seg" style={{ gridTemplateColumns: `repeat(${METHODS.length}, 1fr)`, marginBottom: 10 }}>
-              {METHODS.map((m) => (
-                <button key={m.key} type="button" className={r.method === m.key ? "on" : ""} disabled={rerun.isPending}
-                  onClick={() => r.method !== m.key && rerun.mutate(m.key)}>{tr(m.label)}</button>
-              ))}
-            </div>
-            <ErrorBox error={rerun.error ? message(rerun.error) : null} />
-            {trip.data?.is_owner && !canSelect && <p className="muted small">{tr("Choose Fair (GFAR) to add places to the itinerary.")}</p>}
             {canSelect && selected.length > 0 && (
               <div className="card pad stack place-selection">
                 <div className="b" role="status">{tr("{n} must-visit places selected", { n: selected.length })}</div>
@@ -121,16 +100,14 @@ export default function Places() {
                 const name = p?.name ?? x.poi_id;
                 const added = selected.some((place) => place.id === x.poi_id);
                 const action = canSelect && (
-                  <div className="place-card-action">
-                    <button type="button" className={`btn sm ${added ? "ghost" : ""}`} aria-pressed={added}
-                      aria-label={tr(added ? "Remove {name} from selection" : "Add {name} to itinerary", { name })}
-                      disabled={rerun.isPending || (!added && selected.length >= 60)}
-                      onClick={() => setSelection({ runId: r.run_id, places: added
-                        ? selected.filter((place) => place.id !== x.poi_id)
-                        : [...selected, { id: x.poi_id, name }] })}>
-                      {added ? <Check size={15} /> : <Plus size={15} />} {tr(added ? "Must visit" : "Add to itinerary")}
-                    </button>
-                  </div>
+                  <button type="button" className="iconbtn place-card-action" aria-pressed={added}
+                    aria-label={tr(added ? "Remove {name} from selection" : "Add {name} to itinerary", { name })}
+                    disabled={!added && selected.length >= 60}
+                    onClick={() => setSelection({ runId: r.run_id, places: added
+                      ? selected.filter((place) => place.id !== x.poi_id)
+                      : [...selected, { id: x.poi_id, name }] })}>
+                    {added ? <Check size={20} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
+                  </button>
                 );
                 if (i === 0) {
                   const { Icon } = placeLook(p?.features);
@@ -155,7 +132,7 @@ export default function Places() {
                   );
                 }
                 return (
-                  <article key={x.poi_id} className="card">
+                  <article key={x.poi_id} className="card place-card-row">
                     <button type="button" className="place-card-detail row" style={{ padding: "11px 12px" }} onClick={() => setOpenPoi(x.poi_id)}>
                       <PlaceThumb features={p?.features} image={p?.image_url} size={50} />
                       <div className="grow">
@@ -173,9 +150,6 @@ export default function Places() {
             <button className="row muted small" style={{ gap: 6, margin: "14px 2px 0" }} onClick={() => setShowRemoved(true)}>
               <Info size={14} /> {tr("{n} places removed — see why", { n: r.removed.length })}
             </button>
-            <p className="muted tiny center" style={{ marginTop: 12 }}>
-              {tr("Model {m} · data {d} · run #{id}", { m: r.model_version, d: r.dataset_version, id: r.run_id })}
-            </p>
           </>
         )}
       </main>
@@ -186,7 +160,7 @@ export default function Places() {
 
       <Sheet open={showRemoved} onClose={() => setShowRemoved(false)} label={tr("Removed places")}>
         <div className="sheet-title">{tr("Why places were removed")}</div>
-        <p className="muted small">{tr("Before scoring, places that break someone's \"never take me to\" rule are removed (step E1). With AWM, places someone would score too low are removed too.")}</p>
+        <p className="muted small">{tr("Places that break a group member’s exclusion rules are removed before scoring.")}</p>
         <div className="card list">
           {r?.removed.length === 0 && <div className="list-row muted small">{tr("Nothing was removed.")}</div>}
           {r?.removed.map((x) => (
@@ -195,7 +169,7 @@ export default function Places() {
               <div className="grow">
                 <div className="b" style={{ fontWeight: 600 }}>{x.place?.name ?? x.poi_id}</div>
                 <div className="tiny" style={{ color: "var(--rose)" }}>
-                  {tr(x.rule === "lodging" ? "Lodging is excluded from tourist visits" : x.rule === "misery" ? "Someone would score it too low (AWM)" : x.rule === "no_features" ? "No taste features in the data" : "Personal rule")}{x.rule === "lodging" ? "" : " · " + nameOf(x.detail)}
+                  {tr(x.rule === "lodging" ? "Lodging is excluded from tourist visits" : x.rule === "no_features" ? "No taste features in the data" : "Personal rule")}{x.rule === "lodging" ? "" : " · " + nameOf(x.detail)}
                 </div>
               </div>
             </div>

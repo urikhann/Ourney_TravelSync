@@ -14,7 +14,7 @@ import re
 import time
 
 import brain
-from providers import DEFAULT_OPENAI_MODEL, GROQ_MODELS, GeminiProvider, GroqProvider, OpenAIProvider
+from providers import DEFAULT_OPENAI_MODEL, GROQ_MODELS, MAX_COMPLETION_TOKENS, GeminiProvider, GroqProvider, OpenAIProvider
 from tools import TripData
 
 FIXTURE = Path(__file__).with_name("trial_cases.json")
@@ -135,7 +135,7 @@ def build_report(fixture_bytes, *, live=False, repeats=1, models=GROQ_MODELS, pa
                          "reasoning_effort": {model: ("provider_default" if providers[model] == "gemini"
                                                       else "none" if providers[model] == "openai" else "low")
                                               for model in models},
-                         "max_completion_tokens": {model: 8192
+                         "max_completion_tokens": {model: MAX_COMPLETION_TOKENS
                                                    for model in models},
                          "retries": retries,
                          "max_steps": brain.MAX_STEPS, "deadline_seconds": brain.DEADLINE_SECONDS,

@@ -216,6 +216,11 @@ async def route(db, trip, message, plan, audit, reply_to=None):
     confirmed = await confirm(db, trip, message, reply_to)
     if confirmed is not None:
         return confirmed
+    batch = planning_intents.extract_batch(message.text)
+    if batch is not None:
+        if not batch or any(a["action_type"] not in planning_intents.BATCH_SCOPES for a in batch):
+            return planning_actions.failure("batch_edits_need_clarification", korean(message))
+        return await planning_actions.execute(db, trip, message, plan, audit, {"action_type": "edit_batch", "edits": batch})
     action = planning_intents.extract(message.text)
     if not action:
         import re

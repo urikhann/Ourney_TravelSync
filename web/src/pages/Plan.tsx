@@ -5,7 +5,7 @@ import { CalendarDays, CircleCheck, Clock, Lock, LockOpen, Map, ThumbsUp } from 
 import { api, ApiError, message } from "../api";
 import type { DailyComposition, PlanItem, PlansView, RecommendationSelection } from "../types";
 import { isBreakfastVisit } from "../planLabels";
-import { ErrorBox, Loading, pct, weekday } from "../ui";
+import { ErrorBox, Loading, weekday } from "../ui";
 import TopBar from "../components/TopBar";
 import TabBar from "../components/TabBar";
 import PlaceSheet from "../components/PlaceSheet";
@@ -96,7 +96,6 @@ export default function Plan() {
   const days = selected.days;
   const d = days[Math.min(day, days.length - 1)];
   const holiday = v.holidays.find((h) => h.date === d.date);
-  const stops = selected.days.reduce((n, dd) => n + dd.items.length, 0);
   const chosen = v.plans.find((p) => p.id === v.chosen_id);
 
   return (
@@ -123,11 +122,6 @@ export default function Plan() {
               </button>
             );
           })}
-        </div>
-
-        <div className="card" style={{ marginTop: 10, padding: "11px 0", display: "grid", gridTemplateColumns: "1fr 1fr" }}>
-          <div className="stat"><b style={{ color: "var(--green-d)" }}>{pct(selected.stats.group_fit)}</b><span className="muted tiny">{t("group fit")}</span></div>
-          <div className="stat"><b>{stops}</b><span className="muted tiny">{t("stops")}</span></div>
         </div>
 
         <div className="row" style={{ gap: 18, margin: "16px 4px 8px" }}>
@@ -219,7 +213,6 @@ export default function Plan() {
         </div>
 
         <div style={{ height: 14 }} />
-        <p className="muted tiny">{t("Run #{id} · data {data} · routes {routes}", { id: selected.stats.optimization_run_id, data: selected.stats.dataset_version, routes: selected.stats.routing_version })}</p>
         <ErrorBox error={vote.error ? message(vote.error) : null} />
         {chosen?.id === selected.id ? (
           <div className="banner green" style={{ border: "1px solid #BFE8D6" }}>

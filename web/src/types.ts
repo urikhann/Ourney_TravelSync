@@ -90,7 +90,7 @@ export type OptimizationInput = {
 };
 export type Plan = {
   id: number; letter: string; variant: string; name: string; votes: number; stale: boolean; lock_revision: number;
-  stats: { group_fit: number | null; total_cost: number; cost_unknown_count?: number;
+  stats: { total_cost: number; cost_unknown_count?: number;
     daily_composition?: DailyComposition | null;
     routing_warnings?: string[];
     opening_hours_enforced?: boolean; walking_km_per_day: number | null;

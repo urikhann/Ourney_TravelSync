@@ -6,6 +6,12 @@ from ourney_travelsync.planning_settings_intent import extract_settings
 
 
 SCOPES = {"replace_poi", "remove_poi", "add_poi", "replan_day", "replan_unlocked", "replan_all", "set_visit_duration", "set_place_lock"}
+BATCH_SCOPES = {"replace_poi", "remove_poi", "add_poi"}
+MAX_BATCH_EDITS = 8
+_EDIT_VERB = r"(?:please\s+)?(?:add|remove|delete|replace|swap|replan|lock|unlock|set|change)\b"
+_EDIT_SEPARATOR = re.compile(
+    rf"[;\n]+|,?\s+(?:and(?:\s+(?:also|then))?|then)\s+(?={_EDIT_VERB})|"
+    rf",\s*(?={_EDIT_VERB})|,?\s*그리고\s+", re.I)
 
 
 def clean(text):
@@ -34,6 +40,48 @@ def unsupported_constraints(action):
         return True
     return ("category" in constraints and constraints["category"] not in ("cafe", "meal")) or (
         "replacement_poi_name" in constraints and not isinstance(constraints["replacement_poi_name"], str))
+
+
+def extract_batch(text):
+    """Split explicit commands before a single-action parser can consume the whole message."""
+    clauses = [part.strip() for part in _EDIT_SEPARATOR.split(clean(text)) if part.strip()]
+    if len(clauses) < 2:
+        return None
+    actions = []
+    for clause in clauses:
+        clause = re.sub(r"^(?:[-*]\s+|\d+[.)]\s+)", "", clause)
+        add_start = re.search(r"\s+at\s+([01]?\d|2[0-3]):([0-5]\d)$", clause, re.I)
+        if add_start and re.match(r"^(?:please\s+)?add\b", clause, re.I):
+            clause = clause[:add_start.start()]
+        else:
+            add_start = None
+        visit_date = re.search(r"\s+on\s+(\d{4}-\d{2}-\d{2})$", clause, re.I)
+        if visit_date and re.match(r"^(?:please\s+)?(?:replace|swap|remove|delete)\b", clause, re.I):
+            clause = clause[:visit_date.start()]
+        else:
+            visit_date = re.match(r"^(\d{4}-\d{2}-\d{2})(?:에|에는)?\s+", clause)
+            if visit_date:
+                clause = clause[visit_date.end():]
+        korean_swap = re.fullmatch(r"(.+?)(?:을|를)\s+(.+?)(?:으로|로)\s*(?:바꿔|교체해|대체해)(?:줘|주세요)?", clause)
+        action = (dict(action_type="replace_poi", target_name=korean_swap[1],
+                       constraints={"replacement_poi_name": korean_swap[2]}) if korean_swap else extract(clause))
+        if action:
+            if add_start:
+                action["start_min"] = int(add_start[1]) * 60 + int(add_start[2])
+            if visit_date:
+                action["date"] = visit_date[1]
+            if action["action_type"] == "replace_poi":
+                # Names such as "Cafe Rooftop" also contain category keywords.
+                named = re.match(r"^(?:please\s+)?(?:replace|swap)\s+.+?\s+(?:with|for)\s+(.+)$", clause, re.I)
+                if named and not re.fullmatch(r"(?:a |an |another |a different )?(?:caf[eé]|restaurant)", named[1], re.I):
+                    if action["constraints"].get("category"):
+                        action["constraints"]["replacement_poi_name"] = named[1]
+            actions.append(action)
+    if not actions:
+        return None
+    if len(actions) != len(clauses) or len(actions) > MAX_BATCH_EDITS:
+        return []
+    return actions
 
 
 def extract(text):

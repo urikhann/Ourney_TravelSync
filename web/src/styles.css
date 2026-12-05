@@ -129,7 +129,7 @@ svg { flex: none; display: block; }
 .thumb { border-radius: 14px; display: grid; place-items: center; flex: none; color: #fff; }
 
 /* ---------- place hero card ---------- */
-.place-hero { overflow: hidden; width: 100%; text-align: left; display: block; }
+.place-hero { position: relative; overflow: hidden; width: 100%; text-align: left; display: block; }
 .place-hero .cover { position: relative; height: 104px; }
 .place-hero .cover .chip { position: absolute; left: 14px; top: 12px; background: rgba(255, 255, 255, .92); color: #334155; }
 .place-hero .cover .lbl { position: absolute; right: 88px; bottom: 8px; color: #fff; font-size: 11px; font-weight: 700; }
@@ -138,8 +138,12 @@ svg { flex: none; display: block; }
 .place-hero .pname { font: 800 17px var(--display); padding-right: 60px; }
 .place-card-detail { width: 100%; display: block; text-align: left; }
 .place-card-detail.row { display: flex; }
-.place-card-action { display: flex; padding: 0 12px 10px; }
-.place-card-action .btn { display: inline-flex; align-items: center; gap: 6px; width: auto; }
+.place-card-row { display: flex; align-items: center; }
+.place-card-row .place-card-detail { flex: 1; min-width: 0; }
+.place-card-action.iconbtn { width: 44px; height: 44px; color: var(--blue); }
+.place-card-action.iconbtn[aria-pressed="true"] { color: var(--green-d); background: var(--green-50); }
+.place-card-row .place-card-action { margin-inline-end: 12px; }
+.place-hero .place-card-action { position: absolute; top: 12px; inset-inline-end: 14px; }
 .place-selection { position: sticky; top: 0; z-index: 2; margin-bottom: 12px; }
 .place-selection .chips { max-height: 84px; overflow-y: auto; }
 
@@ -158,9 +162,6 @@ svg { flex: none; display: block; }
 .leg { display: flex; gap: 5px; align-items: center; margin: 6px 0 6px 4px; font-size: 11px; font-weight: 600; color: var(--soft); }
 .plan-tab { text-align: left; border-radius: 16px; padding: 10px 11px; background: #fff; border: 1px solid var(--line); }
 .plan-tab.on { background: var(--navy); color: #fff; border-color: var(--navy); }
-.stat { text-align: center; }
-.stat + .stat { border-left: 1px solid var(--line); }
-.stat b { display: block; font: 800 16px var(--display); }
 .day-tab { padding-bottom: 6px; color: var(--muted); font-size: 13.5px; font-weight: 700; }
 .day-tab.on { color: var(--blue); border-bottom: 2.5px solid var(--blue); }
 
