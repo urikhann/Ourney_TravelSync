@@ -118,12 +118,16 @@ def test_validated_suggestion_waits_for_majority_then_applies_stored_plan(planni
         assert stop["poi_id"] in audit.input["configuration"]["excluded_poi_ids"]
     assert vote(a, tid, msg["id"], False).json()["messages"][0]["agent"]["proposal_status"] == "APPLIED"  # idempotent
 
-    for _ in range(11):
-        assert c.post(f"/trips/{tid}/chat", headers=a, json={"text": "Thanks!"}).status_code == 201
+    newer_ids = []
+    for _ in range(33):
+        later = c.post(f"/trips/{tid}/chat", headers=a, json={"text": "Thanks!"})
+        assert later.status_code == 201
+        newer_ids.append(later.json()["messages"][0]["id"])
     replacement = next(i for i in after["days"][0]["items"] if i["poi_id"] == new)
 
     async def explain(payload):
-        assert all(m["id"] != note["id"] for m in payload["recent_messages"])
+        # The applied change is still available when its chat note ages out.
+        assert [m["id"] for m in payload["recent_messages"]] == newer_ids[-32:]
         assert payload["applied_changes"] == [{
             "date": DAY,
             "removed": [{"name": stop["place"]["name"], "start": stop["start"]}],

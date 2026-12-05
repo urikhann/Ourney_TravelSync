@@ -119,7 +119,10 @@ def test_displayed_list_size_does_not_limit_planning(compact_planning_adapter, m
     assert result.json()["plans"][0]["stats"]["validation_status"] == "PASSED"
 
 
-def test_app_composition_reserves_restaurants_and_validates_published_day(planning_adapter):
+def test_app_composition_reserves_restaurants_and_validates_published_day(compact_planning_adapter, monkeypatch):
+    # Retain both cafes and lunch options without making this a solver load test.
+    monkeypatch.setattr(real_rec, "trip_seed", lambda _: 0)
+    compact_planning_adapter.routable_pois.update({"jeonpo", "huinnyeoul"})
     ratings=dict.fromkeys(FEATURES,3)
     ratings["cafe"]=5
     headers,tid,_=ready(individual_method="feature_mean",ratings=ratings)
@@ -135,6 +138,6 @@ def test_app_composition_reserves_restaurants_and_validates_published_day(planni
     assert sum(x["visit_category"]=="meal" for x in p.values()) >= 2
     visits=response.json()["plans"][0]["days"][0]["items"]
     roles=[v["visit_category"] for v in visits]
-    assert roles.count("cafe")<=2 and 1<=roles.count("meal")<=2
+    assert 1<=roles.count("cafe")<=2 and 1<=roles.count("meal")<=2
     assert len({v["activity_category"] for v in visits if v["visit_category"]=="activity"})>=2
     assert all(a=="activity" or b=="activity" for a,b in zip(roles,roles[1:]))
