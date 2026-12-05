@@ -163,7 +163,7 @@ export default function Chat() {
           </button>
           {askAI && <button type="button" className="mention-pill" disabled={busy} onClick={() => setAskAI(false)} aria-label={tr("Stop asking {name}", { name: AGENT })}>
             <Sparkles size={12} /> {AGENT} <X size={12} /></button>}
-          <input ref={inputRef} value={text} maxLength={2000} onChange={(e) => type(e.target.value)} onKeyDown={keys}
+          <input ref={inputRef} value={text} maxLength={4000} onChange={(e) => type(e.target.value)} onKeyDown={keys}
             disabled={busy}
             placeholder={busy ? tr("Waiting for the reply…") : askAI ? tr("Ask anything about the trip…") : tr("Message the group")} aria-label={tr("Message")} />
           <button className="chat-send" type="submit" aria-label={tr("Send")} disabled={!text.trim() || busy}>
@@ -320,6 +320,7 @@ function ProposalCard({ m, proposal: p, tripId }: { m: ChatMessage; proposal: Ag
   });
   const removed = a.removed ?? [];
   const scopeLabels: Record<string, string> = { replace_poi: "Replace an activity", remove_poi: "Remove an activity", add_poi: "Add an activity",
+    edit_batch: "Multiple itinerary changes",
     set_visit_duration: "Change visit duration", set_place_lock: "Change place lock",
     replan_day: "Replan one date", replan_unlocked: "Replan unlocked activities", replan_all: "Replan the whole trip" };
   const multipleDates = (a.affected_dates?.length ?? 0) > 1;

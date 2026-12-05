@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import delete, select, update
 from ourney_travelsync.tourism_policy import is_lodging
 from sqlalchemy.orm import Session
@@ -14,10 +14,11 @@ from ..drive_planning import plan_drive, solve_checked
 from ..models import Itinerary, OptimizationRun, Poi, PublicHoliday, RecommendationRun, Trip, User, Vote
 from ..optimization import GenerateInput, catalogue_request, data_request, fingerprint, prepare, solver_request, state
 from ..places import load_places
+from ..proposals import next_plan_letter, published_plan
 from ..scores import to_fit
 from .auth import current_user
 from ourney_travelsync.optimizer.meals import effective_meals
-from ourney_travelsync.optimizer.contracts import Contract, DailyComposition, MealOverride
+from ourney_travelsync.optimizer.contracts import Contract, DailyComposition, Lock, MealOverride
 from ourney_travelsync.optimizer.validation import validate_final
 from ourney_travelsync.optimizer.eligibility import usable_cost
 from ourney_travelsync.visit_durations import default_duration
@@ -55,18 +56,19 @@ def plans_view(trip: Trip, user: User, db: Session) -> dict:
     protection = {it.id: protection_description(it, saved[it.id], db, current_time()) for it in its}
     current = state(db, trip.id)
     current.pop("recommendation_run_id")  # an independent comparison run does not change member constraints
-    run = db.get(RecommendationRun, its[0].run_id) if its else None
+    runs = {run.id: run for run in db.scalars(select(RecommendationRun).where(
+        RecommendationRun.id.in_({it.run_id for it in its})))} if its else {}
     versions = {it.id: saved[it.id].optimizer_request.get("dataset_version") or it.stats.get("dataset_version")
-                or (run.dataset_version if run else None) for it in its}
+                or runs[it.run_id].dataset_version for it in its}
     catalogues = {version: load_places(db, version,
         {i["poi_id"] for it in its if versions[it.id] == version for d in it.days for i in d["items"]})
         for version in set(versions.values()) if version}
-    scale = run.response.get("score_scale", "0-1") if run else None
-    fit = {r["poi_id"]: to_fit(r.get("mean_score"), scale) for r in (run.response.get("group", []) if run else [])}
-
-    fit_by_plan = {it.id: {r["poi_id"]: to_fit(r.get("mean_score"), scale)
-                          for r in saved[it.id].input.get("candidate_retrieval", {}).get("group", [])}
-                   if saved[it.id].input.get("candidate_retrieval") else fit for it in its}
+    fit_by_plan = {}
+    for it in its:
+        recommendation = runs[it.run_id].response
+        candidates = saved[it.id].input.get("candidate_retrieval") or recommendation
+        scale = recommendation.get("score_scale", "0-1")
+        fit_by_plan[it.id] = {r["poi_id"]: to_fit(r.get("mean_score"), scale) for r in candidates.get("group", [])}
     count = {it.id: sum(1 for v in votes if v.itinerary_id == it.id) for it in its}
     members = len(trip.members)
     chosen = None
@@ -79,9 +81,10 @@ def plans_view(trip: Trip, user: User, db: Session) -> dict:
     my_vote = next((v.itinerary_id for v in votes if v.user_id == user.id), None)
     latest = db.scalar(select(OptimizationRun).where(OptimizationRun.trip_id == trip.id)
                        .order_by(OptimizationRun.id.desc()))
-    from ..proposals import published_plan
     selected_plan, selected_audit = published_plan(db, trip.id)
     form_configuration = planning_configuration(selected_plan, selected_audit, latest, db, current_time())
+    selection_configuration = (planning_configuration(selected_plan, selected_audit, None, db, current_time())
+                               if selected_plan else form_configuration)
     rec = db.scalar(select(RecommendationRun).where(RecommendationRun.trip_id == trip.id)
                     .order_by(RecommendationRun.id.desc()))
     point_ids = {r["poi_id"] for r in rec.response.get("group", [])} if rec else set()
@@ -104,6 +107,8 @@ def plans_view(trip: Trip, user: User, db: Session) -> dict:
                   "planning_data_configured": bool(config.PLANNING_DATA_URL),
                   "recommendations_ready": bool(rec and rec.method == "gfar" and rec.response.get("relevance_version")),
                   "configuration": form_configuration,
+                  "recommendation_plan": {"base_plan_id": selected_plan.id if selected_plan else None,
+                                          "configuration": selection_configuration},
                   "points": list(points.values())},
         "latest_optimization": ({"id": latest.id, "status": latest.status, "error_code": latest.error_code,
                                  "solver_status": latest.response.get("solver_status", "NOT_RUN"),
@@ -171,6 +176,19 @@ async def generate(body: GenerateInput, trip: Trip = Depends(member_trip), user:
     return await _generate(body, trip, user, db)
 
 
+class RecommendationPlanInput(Contract):
+    configuration: GenerateInput
+    recommendation_run_id: int
+    base_plan_id: int | None
+    selected_poi_ids: tuple[str, ...] = Field(min_length=1, max_length=60)
+
+
+@router.post("/trips/{trip_id}/itineraries/from-recommendations")
+async def generate_from_recommendations(selection: RecommendationPlanInput, trip: Trip = Depends(member_trip),
+                                        user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return await _generate(selection.configuration, trip, user, db, selection=selection)
+
+
 class MealProposalInput(Contract):
     configuration: GenerateInput
     change: MealOverride
@@ -193,13 +211,35 @@ async def propose_meal_change(body: MealProposalInput, trip: Trip = Depends(memb
     return await _generate(updated, trip, user, db, preview=True)
 
 
-async def _generate(body, trip, user, db, *, preview=False):
+def recommendation_plan_base(db, trip_id):
+    from ..replacements import current_time
+
+    plan, audit = published_plan(db, trip_id)
+    if plan is None:
+        return None, None, []
+    configuration = planning_configuration(plan, audit, None, db, current_time()) or {}
+    return plan.id, plan.stats.get("lock_revision", 0), configuration.get("locked_items", [])
+
+
+async def _generate(body, trip, user, db, *, preview=False, selection=None):
     if trip.created_by != user.id:
         raise HTTPException(403, "optimizer_owner_required")
     run = db.scalar(select(RecommendationRun).where(RecommendationRun.trip_id == trip.id)
                     .order_by(RecommendationRun.id.desc()))
     if not run:
         raise HTTPException(409, "no_recommendations_yet")
+    if selection is not None:
+        base = recommendation_plan_base(db, trip.id)
+        if run.id != selection.recommendation_run_id or base[0] != selection.base_plan_id:
+            raise HTTPException(409, "optimizer_inputs_changed")
+        selected_ids = set(selection.selected_poi_ids)
+        locks = {lock.poi_id: lock for lock in body.locked_items}
+        if (len(selected_ids) != len(selection.selected_poi_ids)
+                or not selected_ids <= {r["poi_id"] for r in run.response.get("group", [])}
+                or not selected_ids <= locks.keys()):
+            raise HTTPException(422, "optimizer_invalid_locks")
+        if any(locks.get(lock["poi_id"]) != Lock.model_validate(lock) for lock in base[2]):
+            raise HTTPException(409, "optimizer_inputs_changed")
     current = state(db, trip.id)
     try:
         prepare(trip, run, body, db, current, preflight_only=True)
@@ -212,7 +252,12 @@ async def _generate(body, trip, user, db, *, preview=False):
     audit_id, trip_id, user_id, run_id = audit.id, trip.id, user.id, run.id
     try:
         retrieval_request = catalogue_request(run, body, db)
-        retrieved = await services.planning_candidates(retrieval_request)
+        try:
+            retrieved = await services.planning_candidates(retrieval_request)
+        except HTTPException as exc:
+            if selection is not None and exc.detail == "planning_candidates_error_422":
+                raise HTTPException(409, "optimizer_recommendation_selection_unfit") from exc
+            raise
         if (retrieved.get("dataset_version") != run.dataset_version
                 or retrieved.get("feature_schema_version") != run.feature_schema_version
                 or retrieved.get("score_scale") != run.response.get("score_scale")
@@ -280,11 +325,17 @@ async def _generate(body, trip, user, db, *, preview=False):
                     "days": [d.model_dump(mode="json") for d in result.days],
                     "metrics": checked.metrics, "validation_status": "PASSED",
                     "enforcement": {"budget": req.enforce_cost, "opening_hours": req.enforce_opening_hours}}
-        # All validation occurs before any old itinerary or vote is removed.
-        db.execute(update(OptimizationRun).where(OptimizationRun.trip_id == trip_id)
-                   .values(itinerary_id=None))
-        db.execute(delete(Vote).where(Vote.trip_id == trip_id))
-        db.execute(delete(Itinerary).where(Itinerary.trip_id == trip_id))
+        letter = "A"
+        if selection is not None:
+            if recommendation_plan_base(db, trip_id) != base:
+                raise HTTPException(409, "optimizer_inputs_changed")
+            letter = next_plan_letter(db, trip_id)
+        else:
+            # All validation occurs before any old itinerary or vote is removed.
+            db.execute(update(OptimizationRun).where(OptimizationRun.trip_id == trip_id)
+                       .values(itinerary_id=None))
+            db.execute(delete(Vote).where(Vote.trip_id == trip_id))
+            db.execute(delete(Itinerary).where(Itinerary.trip_id == trip_id))
         days = []
         locked = {l.poi_id for l in req.locked_items}
         candidate_by_id = {p.poi_id: p for p in req.candidates}
@@ -309,7 +360,7 @@ async def _generate(body, trip, user, db, *, preview=False):
                              "duration_estimated": candidate_by_id[v.poi_id].duration_min.status == "ESTIMATED",
                              "availability": visit_availability(candidate_by_id[v.poi_id], d.date, v, req.enforce_opening_hours)} for v in d.items]
             days.append(raw)
-        plan = Itinerary(trip_id=trip_id, run_id=run_id, letter="A", variant="optimized", days=days,
+        plan = Itinerary(trip_id=trip_id, run_id=run_id, letter=letter, variant="optimized", days=days,
                          stats={"group_fit": (None if run.response.get("score_scale") == "relative_relevance_0_1"
                                               else checked.metrics["mean_personal_fit"]),
                                 "total_cost": checked.metrics["total_cost"],

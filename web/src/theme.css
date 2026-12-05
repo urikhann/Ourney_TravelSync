@@ -48,7 +48,7 @@ button, input, select, textarea { font-family: var(--font); }
 [style*="Jakarta"], [style*="Inter,"] { font-family: var(--font) !important; }
 
 /* numbers line up (scores, times, prices) */
-.score, .stat, .tl-time, .num { font-variant-numeric: tabular-nums; }
+.score, .tl-time, .num { font-variant-numeric: tabular-nums; }
 
 /* ---------- 3. Headings ---------- */
 .title {

@@ -6,7 +6,7 @@ so the backend only needs `AGENT_URL=http://localhost:8005`.
 | Piece | File | What it does |
 |---|---|---|
 | HTTP | `main.py` | `POST /agent/turn`, `GET /health` (selected provider, active brain and model) |
-| Brain | `brain.py` | Shared tool loop (max 6 steps); answers or requests settings confirmation; rules fallback |
+| Brain | `brain.py` | Shared tool loop with up to 16 model steps and 24 tool calls per attempt, including settings confirmation and rules fallback |
 | Providers | `providers.py` | Gemini SDK adapter and Groq/OpenAI Chat Completions adapters |
 | Tools | `tools.py` | read-only: `get_plan`, `find_places`, `check_hours`; `validate` checks every suggestion |
 
@@ -14,6 +14,23 @@ Safety: tools read data or prepare confirmation requests; they do not write to t
 A suggestion is dropped unless the stop exists, is not locked, the place is real and
 not in the plan, and it is not closed at that time. Member identity fields are replaced by "Member 1, 2…".
 User-written chat text and place facts go to the provider handling the turn.
+
+The model receives up to 32 recent in-scope messages, with up to 1,200 characters per
+historical message, plus the current request and saved planning settings. The configured
+completion limit is 16,384 tokens per model response. Replies can compare multiple options
+using the itinerary and tool evidence.
+
+## Combined itinerary edits
+
+Name up to eight additions, removals, or replacements in one chat request. Use separate
+clauses and name both places for a replacement. For example, `@ai Remove Aquarium and
+add City Museum on 2026-11-06 at 13:30`. A new visit on a multi-day trip needs an explicit
+date. Its start time is optional. A named replacement uses the original visit's start.
+
+The API uses the saved candidate pool and prepares one draft for the group vote. It
+checks every edit together, preserves protected visits and other scheduled start times,
+and verifies the complete itinerary again at approval. A conflicting edit prevents the
+batch from being applied. Visit-duration and lock changes use their own confirmation flow.
 
 ## Visit duration and place locks
 

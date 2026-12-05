@@ -45,6 +45,13 @@ def published_plan(db: Session, trip_id: str) -> tuple[Itinerary | None, Optimiz
     return (db.get(Itinerary, audit.itinerary_id), audit) if audit else (None, None)
 
 
+def next_plan_letter(db: Session, trip_id: str) -> str:
+    last = db.scalar(select(Itinerary.letter).join(OptimizationRun, OptimizationRun.itinerary_id == Itinerary.id)
+                     .where(Itinerary.trip_id == trip_id, OptimizationRun.status == "PASSED")
+                     .order_by(Itinerary.letter.desc()).limit(1))
+    return chr(min(ord(last) + 1, ord("Z"))) if last else "A"
+
+
 def applied_changes(db: Session, trip_id: str, run_id: int) -> list[dict]:
     """Recent applied swaps in the current plan's ancestry, oldest first."""
     rows = db.scalars(select(ChatMessage.agent).where(

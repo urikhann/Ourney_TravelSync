@@ -27,8 +27,7 @@ Hours, visit times, recommendation scores and planning estimates come from saved
 optimizer inputs/results, rather than another provider call when reading chat.
 Static POI metadata supplies descriptions, photos and addresses. Relative ranking
 scores are labeled as relative relevance, not satisfaction probabilities. Missing
-recommendation reasons remain unavailable. Price information does not enable a
-budget constraint.
+recommendation reasons remain unavailable.
 
 Opening a card or POI sheet neither casts a vote nor applies a change. Existing
 group approval thresholds, explicit locks, reservations and final constraint

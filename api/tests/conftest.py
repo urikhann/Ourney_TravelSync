@@ -84,10 +84,10 @@ def planning_adapter(monkeypatch):
 def compact_planning_adapter(planning_adapter):
     """Keep two activity categories and two lunch choices routable."""
     # E5 and the feature-based scorers can retrieve different nature stops.
-    routable_pois = {"bmuseum", "gwangalli", "xsky", "milmyeon", "stew"}
+    planning_adapter.routable_pois = {"bmuseum", "gwangalli", "xsky", "milmyeon", "stew"}
 
     def restrict_routes(request, response):
-        nodes = routable_pois | set(request["points"])
+        nodes = planning_adapter.routable_pois | set(request["points"])
         response["edges"] = [edge for edge in response["edges"]
                              if edge["origin"] in nodes and edge["destination"] in nodes]
         return response

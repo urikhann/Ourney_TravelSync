@@ -99,7 +99,8 @@ def test_only_members_and_valid_messages():
     assert c.get(f"/trips/{tid}/chat", headers=x).status_code == 404
     assert c.post(f"/trips/{tid}/chat", headers=x, json={"text": "hi"}).status_code == 404
     assert c.post(f"/trips/{tid}/chat", headers=a, json={"text": "   "}).status_code == 422
-    assert c.post(f"/trips/{tid}/chat", headers=a, json={"text": "x" * 2001}).status_code == 422
+    assert c.post(f"/trips/{tid}/chat", headers=a, json={"text": "x" * 4000}).status_code == 201
+    assert c.post(f"/trips/{tid}/chat", headers=a, json={"text": "x" * 4001}).status_code == 422
     assert c.get(f"/trips/{tid}/chat").status_code == 401
 
 

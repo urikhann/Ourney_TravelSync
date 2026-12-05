@@ -29,8 +29,7 @@ backend validation gate. Unknown replacement hours, provisional hours, unknown
 routes, locked/started targets and failed E3 checks cannot produce votable drafts.
 Retained visits continue to follow the application's existing unknown-hours warning
 policy. A validated replacement is not a claim that all retained visits have verified
-opening hours. Budget enforcement remains disabled in the app by existing product
-policy. The repair engine still rejects over-budget changes when enforcement is enabled.
+opening hours.
 
 ## Target resolution and candidate ranking
 
@@ -54,7 +53,7 @@ until a validated repair is found; this is not an exhaustive optimal replacement
 Explicit cafe/restaurant requests and named replacement destinations are supported
 within the pinned candidate pool. A named destination outside that pool never causes
 an arbitrary different destination to be proposed. Additional recognized conditions
-without a verified input contract (for example a new accessibility or budget demand)
+without a verified input contract (for example a new accessibility requirement)
 request clarification instead of silently discarding the condition. Existing group
 exclusions, dates, accessibility requirements, route/walking limits, breaks, composition,
 duration policy and locks remain authoritative. Preferences are never changed.

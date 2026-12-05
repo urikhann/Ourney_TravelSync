@@ -163,7 +163,7 @@ def test_long_answer_keeps_full_markdown_and_has_room_for_completion(fixture_dat
     out = brain.model_turn(trial_models.trial_request(fixture_data["cases"][1], "en"),
                            trial_models.TrialData(fixture_data, {}), provider)
     assert len(out["reply"]) > 2000 and out["reply"] == reply
-    assert seen[0]["max_completion_tokens"] == 8192
+    assert seen[0]["max_completion_tokens"] == 16_384
 
 
 @pytest.mark.parametrize("failure", [401, 404, 429, 503, httpx.ReadTimeout("secret-provider-payload")])
@@ -184,6 +184,24 @@ def test_step_limit_and_deadline(fixture_data):
     with pytest.raises(TimeoutError):
         brain.model_turn(req, data, provider_for([]),
                          started=brain.time.monotonic() - brain.DEADLINE_SECONDS - 1)
+
+
+def test_longer_turn_can_use_nine_reads_and_offer_grounded_options(fixture_data):
+    req = trial_models.trial_request(fixture_data["cases"][1], "en")
+    req["recent_messages"] = [{"kind": "user", "user_id": f"m{i}",
+        "text": f"Planning note {i}: " + ("museum " * 50) + "Hours matter for this itinerary."} for i in range(35)]
+    req["planning_settings"] = {"max_leg_minutes": 25}
+    seen = []
+    reads = [response([wire_call("get_plan", {}, call_id=f"read-{i}")]) for i in range(9)]
+    reply = "Here are the scheduling tradeoffs.\n\n- Keep the morning stop.\n- Compare indoor places for the afternoon."
+    data = trial_models.TrialData(fixture_data, {})
+    out = brain.model_turn(req, data, provider_for([*reads, response([wire_call("answer", {"reply": reply})])], seen=seen))
+    assert out["reply"] == reply
+    assert len(out["tool_calls"]) == 9
+    prompt = seen[0]["messages"][1]["content"]
+    assert "Planning note 2:" not in prompt and "Planning note 3:" in prompt
+    assert "Hours matter for this itinerary." in prompt
+    assert '"max_leg_minutes": 25' in prompt
 
 
 def test_settings_missing_key_and_explicit_rules(monkeypatch):

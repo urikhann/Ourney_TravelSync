@@ -15,6 +15,7 @@ GROQ_MODELS = ("openai/gpt-oss-20b", "qwen/qwen3.8-27b")
 DEFAULT_GROQ_MODEL = GROQ_MODELS[1]
 DEFAULT_OPENAI_MODEL = "gpt-6-luna"
 REQUEST_TIMEOUT_SECONDS = 60
+MAX_COMPLETION_TOKENS = 16_384
 
 
 class ProviderError(Exception):
@@ -67,7 +68,7 @@ class GeminiProvider:
         thinking = (types.ThinkingConfig(thinking_budget=0) if self.model.startswith("gemini-2.5")
                     else types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW))
         self.config = types.GenerateContentConfig(
-            system_instruction=system, temperature=0.2, max_output_tokens=8192,
+            system_instruction=system, temperature=0.2, max_output_tokens=MAX_COMPLETION_TOKENS,
             thinking_config=thinking if self.think else None,
             tools=[types.Tool(function_declarations=[types.FunctionDeclaration(**t) for t in tools])],
             tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode="ANY")),
@@ -157,7 +158,7 @@ class GroqProvider:
             raise ProviderError(401)
         payload = {"model": self.model, "messages": self.messages, "tools": self.tools,
                    "tool_choice": "required", "parallel_tool_calls": False,
-                   "temperature": 0.2, "max_completion_tokens": 8192, "stream": False,
+                   "temperature": 0.2, "max_completion_tokens": MAX_COMPLETION_TOKENS, "stream": False,
                    "reasoning_effort": self.reasoning_effort}
         post = self.client.post if self.client is not None else httpx.post
         try:

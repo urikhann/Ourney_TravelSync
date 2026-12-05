@@ -199,9 +199,9 @@ Ordinary owner-triggered `/generate` requests rebuild the saved itinerary.
 ## Constraints and tests
 
 App generation and meal previews enforce known hours and closures while allowing
-unknown hours with warnings. Budget enforcement is disabled. Standalone clients
-retain strict defaults. Costs include supplied fees only, so a validated plan
-does not establish affordability or complete restaurant availability.
+unknown hours with warnings. Standalone clients retain strict defaults. Cost
+estimates include the supplied fees. Restaurant availability depends on the
+available operating data.
 
 Synthetic tests cover overlap boundaries, full-stay and route conflicts, distinct
 meal visits, overrides, E3 tampering, authorization, and saved-plan/vote preservation.

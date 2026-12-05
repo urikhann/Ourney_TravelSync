@@ -48,6 +48,12 @@ def failure(reason, ko, *, details=None):
         "planning_owner_required": ("Only the trip owner can request day or whole-trip replanning. Members can still propose individual changes for the group vote.", "하루 또는 전체 일정의 재계획은 여행 소유자만 요청할 수 있어요. 개별 일정 변경 제안은 그룹 투표로 승인할 수 있습니다."),
         "agent_request_timeout": ("The assistant service timed out before returning a planning result. The saved itinerary is unchanged.", "계획 결과를 받기 전에 도우미 서비스 응답 시간이 초과됐어요. 저장된 일정은 유지됩니다."),
         "agent_unavailable": ("The assistant service is unavailable. No itinerary change was applied.", "도우미 서비스에 연결할 수 없어요. 일정 변경은 적용되지 않았습니다."),
+        "batch_edits_need_clarification": ("Send up to eight named additions, removals, or replacements. Give each change its own clause, name both places for a replacement, and give the date for a new visit on a multi-day trip.",
+            "장소를 지정한 추가·삭제·교체를 최대 8개까지 요청해 주세요. 각 변경을 구분해 쓰고, 교체할 때는 두 장소를 모두 알려 주세요. 여러 날의 여행이라면 새 방문의 날짜도 알려 주세요."),
+        "batch_edits_conflict": ("Some requested changes target the same visit or add the same place twice. Please clarify which changes should go into the draft.",
+            "같은 방문을 여러 번 변경하거나 같은 장소를 중복해서 추가하는 요청이 있어요. 변경안에 포함할 내용을 확인해 주세요."),
+        "batch_date_required": ("Which date should the new visit be on? Resend the full set of changes with that date in YYYY-MM-DD format.",
+            "새 방문을 어느 날짜에 넣을까요? YYYY-MM-DD 형식의 날짜를 포함해 전체 변경 요청을 다시 보내 주세요."),
     }
     text = messages.get(reason)
     if text is None and reason.startswith("agent_"):
@@ -60,7 +66,8 @@ def failure(reason, ko, *, details=None):
                    "이 장소만 제거하면 음식·음료 일정이 연속돼요. 이 여행은 그 사이에 활동 일정이 필요합니다. ")
         replies = {language: context[index] + replies[language] for index, language in enumerate(("en", "ko"))}
     return dict(state="NEEDS_CLARIFICATION" if reason in {"scope_date_required", "no_pending_action", "ambiguous_pending_action",
-                "ambiguous_target_poi", "target_poi_not_found", "unsupported_replacement_constraints", "invalid_pending_action"} else "FAILED",
+                "ambiguous_target_poi", "target_poi_not_found", "unsupported_replacement_constraints", "invalid_pending_action",
+                "batch_edits_need_clarification", "batch_edits_conflict", "batch_date_required"} else "FAILED",
         reply=replies["ko" if ko else "en"], reply_localized=replies, reason=reason,
         diagnostic_code=reason, validation_errors=details or [], proposal=None, tool_calls=[], language="ko" if ko else "en")
 
@@ -100,10 +107,14 @@ def strict_new_hours(req, existing):
 
 
 async def scoped_solve(db, trip, message, plan, audit, req, original, action, protected, rows,
-                       *, retained_ids=None, routing_attempts=None, duration_overrides=None):
+                       *, retained_ids=None, routing_attempts=None, duration_overrides=None, batch_locks=None):
     scope = action["action_type"]
     repair.log.info("planning_action request=%s trip=%s scope=%s stage=start", message.id, trip.id, scope)
-    dates = {action["date"]} if scope in {"replan_day", "remove_poi", "set_visit_duration"} else {d["date"] for d in plan.days}
+    if batch_locks is not None:
+        dates, batch_visits = batch_locks
+        retained_ids = {lock.poi_id for lock in batch_visits}
+    else:
+        dates = {action["date"]} if scope in {"replan_day", "remove_poi", "set_visit_duration"} else {d["date"] for d in plan.days}
     if None in dates or not dates <= {d["date"] for d in plan.days}:
         raise HTTPException(409, "scope_date_required")
     preserved = {v.poi_id for d in original if d.date.isoformat() not in dates for v in d.items}
@@ -112,7 +123,9 @@ async def scoped_solve(db, trip, message, plan, audit, req, original, action, pr
         raw["duration_overrides"] = {**raw.get("duration_overrides", {}), **duration_overrides}
     raw["days"] = [d for d in raw["days"] if d["date"] in dates]
     raw["locked_items"] = [l.model_dump(mode="json") for l in req.locked_items if l.date.isoformat() in dates]
-    if retained_ids is not None:
+    if batch_locks is not None:
+        raw["locked_items"] = [lock.model_dump(mode="json") for lock in batch_visits]
+    elif retained_ids is not None:
         # Solver-only retention constraints: removal cannot add or drop other POIs.
         # Genuine protection remains in req and in the persisted lock provenance.
         fixed = {l["poi_id"]: l for l in raw["locked_items"]}
@@ -138,7 +151,12 @@ async def scoped_solve(db, trip, message, plan, audit, req, original, action, pr
     prepared = req.members, candidates, context["days"], context["points"], {p.id: p for p in rows if p.id in ids}, req.mapping_version
     run = db.get(RecommendationRun, audit.recommendation_run_id)
     existing = {v.poi_id for d in original for v in d.items}
+    saved_durations = {p.poi_id: p.duration_min for p in candidates} if batch_locks is not None else {}
+
     def transform(r):
+        if saved_durations:
+            r = r.model_copy(update={"candidates": tuple(
+                p.model_copy(update={"duration_min": saved_durations[p.poi_id]}) for p in r.candidates)})
         r = strict_new_hours(r, existing)
         preference = action.get("constraints", {}).get("day_preference")
         if preference:
@@ -179,8 +197,10 @@ async def scoped_solve(db, trip, message, plan, audit, req, original, action, pr
         if old.poi_id in fresh:
             p = fresh[old.poi_id]
             merged_candidates.append(p.model_copy(update={"operations": {**old.operations, **p.operations},
-                "allowed_dates": tuple(set(old.allowed_dates or [d.date for d in req.days]) - {date.fromisoformat(d) for d in dates}
-                                       | set(p.allowed_dates or [d.date for d in updated.days]))}))
+                "allowed_dates": tuple(sorted(
+                    set(old.allowed_dates if old.allowed_dates is not None else (d.date for d in req.days))
+                    - {date.fromisoformat(d) for d in dates}
+                    | set(p.allowed_dates if p.allowed_dates is not None else (d.date for d in updated.days))))}))
         else:
             merged_candidates.append(old)
     merged = req.model_copy(update={"candidates": tuple(merged_candidates),
@@ -189,6 +209,52 @@ async def scoped_solve(db, trip, message, plan, audit, req, original, action, pr
         "operating_snapshot_id": updated.operating_snapshot_id, "routing_version": updated.routing_version})
     days = tuple(next(x for x in result.days if x.date == d.date) if d.date.isoformat() in dates else d for d in original)
     return merged, days, evidence, dates
+
+
+def resolve_batch(edits, plan, req, original, protected, rows):
+    """Turn all commands into exact POI/date locks for one unpublished solve."""
+    dates = {d.date.isoformat(): d.date for d in original}
+    names = {row.id: {n.casefold() for n in (row.name, row.name_ko) if n} for row in rows}
+    current = {v.poi_id for d in original for v in d.items}
+    removed, affected, additions = set(), set(), []
+    for edit in edits:
+        if planning_intents.unsupported_constraints(edit):
+            raise HTTPException(409, "unsupported_replacement_constraints")
+        scope = edit["action_type"]
+        if scope in {"remove_poi", "replace_poi"}:
+            target = target_for(edit, plan, rows)
+            pid = target["item"]["poi_id"]
+            if pid in protected:
+                raise HTTPException(409, "locked_activity_conflict")
+            if pid in removed:
+                raise HTTPException(409, "batch_edits_conflict")
+            removed.add(pid)
+            affected.add(target["date"])
+            if scope == "remove_poi":
+                continue
+            name = edit.get("constraints", {}).get("replacement_poi_name")
+            day, start = target["date"], target["item"]["start_min"]
+        else:
+            name = edit.get("target_name")
+            day = edit.get("date") or (next(iter(dates)) if len(dates) == 1 else None)
+            start = edit.get("start_min")
+        if day not in dates:
+            raise HTTPException(409, "batch_date_required")
+        if not name:
+            raise HTTPException(409, "batch_edits_need_clarification")
+        category = edit.get("constraints", {}).get("category")
+        matches = [p.poi_id for p in req.candidates if p.visit_category != "evening"
+                   and (not category or p.visit_category == category)
+                   and name.casefold() in names.get(p.poi_id, ())]
+        if len(matches) != 1:
+            raise HTTPException(409, "ambiguous_target_poi" if matches else "no_replacement_candidates")
+        if matches[0] in current or any(lock.poi_id == matches[0] for lock in additions):
+            raise HTTPException(409, "batch_edits_conflict")
+        additions.append(Lock(poi_id=matches[0], date=dates[day], start_min=start))
+        affected.add(day)
+    retained = [Lock(poi_id=v.poi_id, date=d.date, start_min=v.start_min)
+                for d in original if d.date.isoformat() in affected for v in d.items if v.poi_id not in removed]
+    return affected, (*retained, *additions)
 
 
 async def execute(db, trip, message, plan, audit, action):
@@ -235,6 +301,10 @@ async def execute(db, trip, message, plan, audit, action):
                 if scope == "replan_all" and protected:
                     return failure("locked_activity_conflict", ko)
                 req, days, evidence, affected = await scoped_solve(db, trip, message, plan, audit, req, original, action, protected, rows)
+            elif scope == "edit_batch":
+                batch_locks = resolve_batch(action["edits"], plan, req, original, protected, rows)
+                req, days, evidence, affected = await scoped_solve(db, trip, message, plan, audit, req, original,
+                    action, protected, rows, batch_locks=batch_locks)
             else:
                 target = target_for(action, plan, rows) if scope == "remove_poi" else None
                 day_string = target["date"] if target else action.get("date") or (plan.days[0]["date"] if len(plan.days) == 1 else None)
@@ -335,6 +405,10 @@ async def execute(db, trip, message, plan, audit, action):
             repair.log.info("planning_action request=%s scope=%s stage=stored draft=%s", message.id, scope, draft.id)
             replies = {"en": "I validated a draft for the requested scope. Review the changes and approve it through the group vote.",
                        "ko": "요청한 범위의 변경안을 검증했어요. 변경 내용을 확인한 뒤 그룹 투표로 승인해 주세요."}
+            if scope == "edit_batch":
+                count = len(action["edits"])
+                replies = {"en": f"I validated all {count} requested changes together. Review the itinerary changes below. A group vote applies them as one plan.",
+                           "ko": f"요청한 변경 {count}건을 하나의 일정으로 검증했어요. 아래 변경 내용을 확인한 뒤 그룹 투표로 한꺼번에 적용할 수 있어요."}
             if preference == "indoor":
                 replies = {"en": "I validated a draft reducing outdoor visit time across the selected day, based on saved indoor metadata. Review it for the group vote.",
                            "ko": "선택한 날짜 전체의 야외 활동 예상 시간을 줄인 변경안을 검증했어요. 실내 여부는 저장된 장소 정보에 기반해요. 그룹 투표로 승인해 주세요."}

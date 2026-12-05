@@ -10,7 +10,7 @@ import { Link } from "react-router-dom";
 import { Car, ChevronRight, Clock, Flag, Loader, MapPin, Plus, Sparkles, X } from "lucide-react";
 import { api, message } from "../api";
 import { t } from "../i18n";
-import type { OptimizationInput, PlanningPoint, PlansView } from "../types";
+import type { OptimizationInput, PlanningPoint, PlansView, RecommendationSelection } from "../types";
 import { ErrorBox, fmtDate, weekday } from "../ui";
 import LocationPicker from "./LocationPicker";
 
@@ -47,9 +47,12 @@ function PlaceButton({ icon, label, value, onClick }: { icon: React.ReactNode; l
   );
 }
 
-export default function OptimizationForm({ tripId, view }: { tripId: string; view: PlansView }) {
+export default function OptimizationForm({ tripId, view, selection, onSelectionSaved }: {
+  tripId: string; view: PlansView; selection?: RecommendationSelection; onSelectionSaved?: (planId: number) => void;
+}) {
   const qc = useQueryClient();
-  const prior = view.setup.configuration ?? view.latest_optimization?.configuration;
+  const selectionBase = view.setup.recommendation_plan;
+  const prior = selection ? selectionBase?.configuration : view.setup.configuration ?? view.latest_optimization?.configuration;
   const points = view.setup.points;
   const composition = prior?.daily_composition ?? view.setup.default_composition;
   const dates = view.setup.dates;
@@ -67,7 +70,16 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
 
   // ---- optional: must-visit places, visit durations ----
   const [breakfast, setBreakfast] = useState(composition.breakfast_enabled || composition.meal_windows.some(w => w.name === "breakfast"));
-  const [locks, setLocks] = useState(prior?.locked_items ?? []);
+  const [locks, setLocks] = useState(selection && !selectionBase?.base_plan_id ? [] : prior?.locked_items ?? []);
+  const [basePlanId] = useState(selectionBase?.base_plan_id ?? null);
+  const basePlan = view.plans.find((p) => p.id === basePlanId);
+  const [selectedDates, setSelectedDates] = useState(() => Object.fromEntries((selection?.places ?? []).map((p) => [
+    p.id, locks.find((l) => l.poi_id === p.id)?.date
+      ?? basePlan?.days.find((d) => d.items.some((item) => item.poi_id === p.id))?.date
+      ?? (dates.length === 1 ? dates[0] : ""),
+  ])));
+  const selectedLocks = (selection?.places ?? []).filter((p) => !locks.some((l) => l.poi_id === p.id))
+    .map((p) => ({ poi_id: p.id, date: selectedDates[p.id] }));
   const [durations, setDurations] = useState<Record<string, number>>(prior?.duration_overrides ?? {});
   const [names, setNames] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
@@ -84,8 +96,16 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
   const nameOf = (id: string) => names[id] ?? points.find((p) => p.id === id)?.name ?? id;
 
   const generate = useMutation({
-    mutationFn: (body: OptimizationInput) => api.post<PlansView>(`/trips/${tripId}/itineraries/generate`, body),
-    onSuccess: (result) => qc.setQueryData(["plans", tripId], result),
+    mutationFn: (body: OptimizationInput) => selection
+      ? api.post<PlansView>(`/trips/${tripId}/itineraries/from-recommendations`, {
+        configuration: body, recommendation_run_id: selection.runId, base_plan_id: basePlanId,
+        selected_poi_ids: selection.places.map((p) => p.id),
+      })
+      : api.post<PlansView>(`/trips/${tripId}/itineraries/generate`, body),
+    onSuccess: (result) => {
+      qc.setQueryData(["plans", tripId], result);
+      if (selection) onSelectionSaved?.(result.plans[0].id);
+    },
     onError: () => { void qc.invalidateQueries({ queryKey: ["plans", tripId] }); },
   });
 
@@ -95,6 +115,8 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
     !sameEnd && !r.to && t("{day}: choose where you finish", { day: weekday(r.date) }),
     r.end !== "00:00" && minute(r.end) <= minute(r.start) && t("{day}: return time must be after the start", { day: weekday(r.date) }),
   ].filter(Boolean) as string[]);
+  if (selectedLocks.some((l) => !dates.includes(l.date))) problems.push(t("Choose a day for every selected place."));
+  if (locks.length + selectedLocks.length > 60) problems.push(t("An itinerary can have up to 60 must-visit places."));
 
   if (!view.setup.is_owner) return <p className="muted small">{t("The trip owner sets the conditions and builds the itinerary.")}</p>;
   if (!view.setup.recommendations_ready) return <p className="muted small">{t("First")} <Link to={`/trips/${tripId}/places`}>{t("generate GFAR recommendations")}</Link>.</p>;
@@ -107,13 +129,14 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
   const submit = () => {
     if (problems.length) return;
     generate.mutate({
-      budget_total: 0, transport_mode: "drive",
+      transport_mode: selection ? prior?.transport_mode ?? "drive" : "drive",
       gap_policy: prior?.gap_policy,
-      max_leg_minutes: null, max_total_walk_minutes: null,
+      max_leg_minutes: prior?.max_leg_minutes, max_total_walk_minutes: prior?.max_total_walk_minutes,
       daily_composition: { ...composition, breakfast_enabled: breakfast, evening_enabled: evening,
         meal_windows: breakfast ? composition.meal_windows : composition.meal_windows.filter(w => w.name !== "breakfast"),
         meal_overrides: breakfast ? composition.meal_overrides : composition.meal_overrides?.filter(w => w.name !== "breakfast") }, duration_overrides: durations,
-      required_access: prior?.required_access ?? [], locked_items: locks,
+      required_access: prior?.required_access ?? [], locked_items: [...locks, ...selectedLocks],
+      excluded_poi_ids: selection ? prior?.excluded_poi_ids : undefined,
       days: rows.map((r) => ({ date: r.date, start_min: minute(r.start), end_min: r.end === "00:00" ? 1440 : minute(r.end),
         start_point: r.from!, end_point: sameEnd ? r.from! : r.to!,
         breaks: prior?.days.find(d => d.date === r.date)?.breaks })),
@@ -124,9 +147,27 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
     <form className="plan-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <div className="pf-head">
         <div className="pf-title">{t("Plan your days")}</div>
-        <div className="muted small">{t("Two quick choices. TravelSync picks the places and the order.")}</div>
+        <div className="muted small">{t(selection ? "TravelSync builds the route around your must-visit places." : "Two quick choices. TravelSync picks the places and the order.")}</div>
       </div>
 
+      {selection && (
+        <section className="pf-step">
+          <div className="pf-step-head">{t("Must-visit places")}</div>
+          <div className="stack">
+            {selection.places.map((p) => {
+              const lock = locks.find((l) => l.poi_id === p.id);
+              return <label className="row" key={p.id} style={{ justifyContent: "space-between", gap: 8 }}>
+                <span>{p.name}</span>
+                <select value={lock?.date ?? selectedDates[p.id]} disabled={!!lock || generate.isPending}
+                  onChange={(e) => setSelectedDates({ ...selectedDates, [p.id]: e.target.value })}>
+                  <option value="">{t("Choose a day")}</option>
+                  {dates.map((date) => <option value={date} key={date}>{fmtDate(date)}</option>)}
+                </select>
+              </label>;
+            })}
+          </div>
+        </section>
+      )}
       <div className="pf-day-settings" role="group" aria-label={t("Times and places · {day}", { day: dayScope })}>
       {dates.length > 1 && (
         <div className="pf-days">
@@ -164,7 +205,7 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
           <span className="track" aria-hidden="true" /> {t("Finish at the same place")}
         </label>
         {!sameEnd && <PlaceButton icon={<Flag size={17} />} label={t("Finish")} value={row.to} onClick={() => setPicker("to")} />}
-        <div className="row muted tiny" style={{ marginTop: 8, gap: 6 }}><Car size={13} style={{ flex: "none" }} /> {t("Travel between places is by car (Kakao driving routes).")}</div>
+        {(!selection || !prior || prior.transport_mode === "drive") && <div className="row muted tiny" style={{ marginTop: 8, gap: 6 }}><Car size={13} style={{ flex: "none" }} /> {t("Travel between places is by car (Kakao driving routes).")}</div>}
       </section>
 
       </div>
@@ -199,7 +240,7 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
               {dates.map((d, i) => <button key={d} type="button" className={"chip " + (chosenDay === d ? "blue" : "white")} onClick={() => setChosenDay(d)}>{t("Day {n}", { n: i + 1 })}</button>)}
             </div>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="btn sm grow" disabled={locks.some((l) => l.poi_id === chosen.id) || locks.length >= 60}
+              <button type="button" className="btn sm grow" disabled={[...locks, ...selectedLocks].some((l) => l.poi_id === chosen.id) || locks.length + selectedLocks.length >= 60}
                 onClick={() => setLocks([...locks, { poi_id: chosen.id, date: chosenDay }])}><Plus size={15} /> {t("Must visit")}</button>
               <input className="pf-min" type="number" min="1" max="1440" step="1" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder={t("min")} aria-label={t("Visit duration (minutes)")} />
               <button type="button" className="btn ghost sm" style={{ width: "auto", padding: "0 12px" }}
@@ -211,7 +252,8 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
         {(locks.length > 0 || Object.keys(durations).length > 0) && (
           <div className="chips" style={{ marginTop: 10 }}>
             {locks.map((l) => <span key={l.poi_id} className="chip blue">{nameOf(l.poi_id)} · {weekday(l.date)}{l.start_min != null && ` · ${clock(l.start_min)}`}
-              <button type="button" className="chip-x" aria-label={t("Remove")} onClick={() => setLocks(locks.filter((x) => x.poi_id !== l.poi_id))}><X size={12} /></button></span>)}
+              {(!selection || !prior?.locked_items?.some((saved) => saved.poi_id === l.poi_id)) &&
+                <button type="button" className="chip-x" aria-label={t("Remove")} onClick={() => setLocks(locks.filter((x) => x.poi_id !== l.poi_id))}><X size={12} /></button>}</span>)}
             {Object.entries(durations).map(([id, m]) => <span key={id} className="chip white">{nameOf(id)} · {t("{n} min", { n: m })}
               <button type="button" className="chip-x" aria-label={t("Use default")} onClick={() => setDurations(Object.fromEntries(Object.entries(durations).filter(([k]) => k !== id)))}><X size={12} /></button></span>)}
           </div>
@@ -219,10 +261,10 @@ export default function OptimizationForm({ tripId, view }: { tripId: string; vie
       </details>
 
       {!view.setup.planning_data_configured && <div className="banner amber" role="status">{t("Verified operating and route data are not configured. Recommendations stay available; an itinerary cannot be verified yet.")}</div>}
-      {problems.length > 0 && <div className="pf-todo small">{problems.slice(0, 3).map((p) => <div key={p}>• {p}</div>)}</div>}
+        {problems.length > 0 && <div className="pf-todo small">{problems.map((p) => <div key={p}>• {p}</div>)}</div>}
       <button className="btn blue pf-build" disabled={generate.isPending || !view.setup.planning_data_configured || problems.length > 0}>
         {generate.isPending ? <><Loader size={17} className="spin" /> {t("Checking and optimizing…")}</>
-          : <><Sparkles size={17} /> {view.plans.length ? t("Rebuild itinerary") : t("Build itinerary")}</>}
+          : <><Sparkles size={17} /> {selection ? t("Build around selected places") : view.plans.length ? t("Rebuild itinerary") : t("Build itinerary")}</>}
       </button>
       <ErrorBox error={generate.error ? message(generate.error) : null} />
 

@@ -43,7 +43,7 @@ export default function TripRoom() {
     mutationFn: () => api.post<{ nudged: string[] }>(`/trips/${id}/nudge`),
     onSuccess: (r) => toast.show(r.nudged.length ? tr("Reminder sent to {names}", { names: r.nudged.join(", ") }) : tr("Nobody to remind")),
   });
-  // Recommendations precede explicit dates/endpoints/budget and E2/E3 planning.
+  // Recommendations precede explicit dates/endpoints and E2/E3 planning.
   const generate = useMutation({
     mutationFn: async () => {
       const recs = await api.post<Recommendations>(`/trips/${id}/recommendations`, {});

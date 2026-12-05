@@ -46,8 +46,8 @@ optimizer clients retain travel minimization by default.
 
 ## Costs and limits
 
-The app does not enforce a budget. It displays the known-cost subtotal and the
-number of visits with missing fees. Unknown fees are not marked free.
+The app displays the known-cost subtotal and the number of visits with missing fees.
+Unknown fees are not marked free.
 Walking/transit, weather forecasts, accessibility assistance, reservations, and
 adjustable pace are not supported planning features. Chat can request estimated
 indoor alternatives or less walking through the existing replanning workflow.

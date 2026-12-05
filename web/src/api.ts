@@ -96,6 +96,7 @@ const MESSAGES: Record<string, string> = {
   optimizer_recommendation_data_missing: "Regenerate recommendations to include all member scores and relevance values needed for planning.",
   optimizer_owner_required: "Only the trip owner can set planning conditions and generate the itinerary.",
   optimizer_invalid_locks: "A must-visit place is unavailable, excluded, duplicated, or assigned to an invalid day. Review your selected places.",
+  optimizer_recommendation_selection_unfit: "The selected places do not fit the requested days. Change their dates, allow more time, or select fewer places.",
   optimizer_lock_composition_conflict: "The must-visit places exceed a daily cafe or meal limit. Review those locks or explicitly adjust the daily rules; the saved plan is unchanged.",
   owner_required: "Only the trip owner can change place locks.",
   place_lock_changed: "Place locks changed. Please try again with the refreshed plan.",

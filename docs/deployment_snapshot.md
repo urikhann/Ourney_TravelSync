@@ -4,7 +4,7 @@ To select the November 25 V5 release, use the [snapshot catalogue](dataset_snaps
 The default configuration documented below selects V4.
 
 E5 hybrid is the accepted recommender, with the existing GFAR integration.
-Budget is excluded from product scope. Driving is the supported planning mode.
+Driving is the supported planning mode.
 Known hours remain enforced; unknown hours remain permitted with warnings.
 This setup changes deployment consistency, not recommendation quality or source verification.
 

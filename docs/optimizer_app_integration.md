@@ -97,7 +97,7 @@ coverage is party-size × supplied POI fees plus every selected group route fare
 Any required additional spending must be represented explicitly in those inputs.
 
 The adapter cannot change recommendation scores/ranks, member rules, group size,
-dates, locations or budget. Context/dataset/mode mismatches, unexpected/duplicate
+dates or locations. Context/dataset/mode mismatches, unexpected/duplicate
 POIs and unknown route nodes are rejected. Credentials and upstream HTTP error
 bodies are not echoed in public errors.
 
@@ -169,7 +169,7 @@ Replacement candidates require positively verified hours, while retained visits 
 the general planning policy below.
 
 App requests enforce known opening intervals and closures, allow unknown hours
-with warnings, and disable budget and travel-minimization objectives. Duration
+with warnings, and disable travel minimization. Duration
 estimates and overrides are resolved consistently for retrieval and scheduling.
 The UI reports unknown hours, estimated stays, and the known-cost subtotal.
 See [planning rules](planning_rules.md).

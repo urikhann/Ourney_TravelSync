@@ -55,7 +55,7 @@ def test_luna_tool_roundtrip(language):
     assert seen[0]["model"] == DEFAULT_OPENAI_MODEL
     assert seen[0]["reasoning_effort"] == "none"
     assert seen[0]["tool_choice"] == "required" and seen[0]["parallel_tool_calls"] is False
-    assert seen[0]["max_completion_tokens"] == 8192
+    assert seen[0]["max_completion_tokens"] == 16_384
     assert seen[1]["messages"][-1]["tool_call_id"] == "find"
     assert metrics["usage"]["total_tokens"] == 75
 
@@ -111,7 +111,7 @@ def test_luna_trial_dry_run_and_missing_key(tmp_path, monkeypatch):
     report = json.loads(output.read_bytes())
     assert report["settings"]["providers"] == {DEFAULT_OPENAI_MODEL: "openai"}
     assert report["settings"]["reasoning_effort"] == {DEFAULT_OPENAI_MODEL: "none"}
-    assert report["settings"]["max_completion_tokens"] == {DEFAULT_OPENAI_MODEL: 8192}
+    assert report["settings"]["max_completion_tokens"] == {DEFAULT_OPENAI_MODEL: 16_384}
     assert len(report["records"]) == 1 and report["records"][0]["status"] == "not_run"
     monkeypatch.delenv("OPENAI_API_KEY")
     with pytest.raises(SystemExit) as error:

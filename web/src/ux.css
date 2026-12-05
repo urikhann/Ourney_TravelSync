@@ -1,21 +1,23 @@
-/* Styles for: language switch, trip settings + account sheets (issue #18), the new planning form,
+/* Styles for: language dropdown, trip settings + account sheets (issue #18), the new planning form,
    the location picker and the chat mention pill. Uses the tokens from theme.css. Import after theme.css. */
 
-/* ---------- language switch ---------- */
-.lang-switch { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--fill); flex: none; }
-.lang-switch button { height: 30px; padding: 0 11px; border-radius: 999px; border: 0; background: transparent;
-  color: var(--muted); font-weight: 650; font-size: 12px; cursor: pointer; }
-.lang-switch button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(15, 23, 41, .1); }
-.lang-switch.dark { background: rgba(255, 255, 255, .14); }
-.lang-switch.dark button { color: rgba(255, 255, 255, .7); }
-.lang-switch.dark button[aria-pressed="true"] { background: #fff; color: var(--ink); }
+/* ---------- language dropdown ---------- */
 .ts-auth-inner { position: relative; }
 .ts-auth-lang { position: absolute; top: 0; right: 0; }
-
-/* compact header button: shows the language you switch TO */
-.lang-toggle { display: inline-flex; align-items: center; gap: 5px; height: 40px; padding: 0 12px; border-radius: 999px; flex: none;
-  border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 650; font-size: 13px; cursor: pointer; }
-.lang-toggle:hover { background: var(--fill); }
+.lang-select { position: relative; flex: none; color: var(--ink); font-size: 13px; font-weight: 650; }
+.lang-select-trigger, .lang-select-options button { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.lang-select-trigger { min-height: 40px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface); list-style: none; cursor: pointer; }
+.lang-select-trigger::-webkit-details-marker { display: none; }
+.lang-select-trigger:hover, .lang-select[open] .lang-select-trigger { background: var(--fill); }
+.lang-select[open] .lang-select-trigger svg { transform: rotate(180deg); }
+.lang-select-options { position: absolute; inset-inline-end: 0; top: calc(100% + 5px); z-index: 6; min-width: 132px;
+  padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  box-shadow: 0 6px 18px rgba(15, 23, 41, .14); }
+.lang-select-options button { width: 100%; min-height: 40px; padding: 0 8px; border-radius: 8px; text-align: start; }
+.lang-select-options button:hover, .lang-select-options button[aria-pressed="true"] { background: var(--fill); }
+.lang-select-options button svg { margin-inline-start: auto; color: var(--blue); }
+.lang-flag { display: block; width: 20px; height: 14px; flex: none; object-fit: contain; }
 
 /* ---------- sheets: trip settings, account ---------- */
 .sheet-title { font-weight: 750; font-size: 19px; letter-spacing: -0.02em; margin: 4px 2px 2px; }
