@@ -51,6 +51,7 @@ export type Recommendations = {
   group: GroupPick[]; removed: Removed[];
   metrics: { eligible?: number; candidate_pool?: number; returned?: number; per_member_relevance?: Record<string, number>; min_member_relevance?: number };
 };
+export type RecommendationSelection = { runId: number; places: { id: string; name: string }[] };
 
 export type PlanItem = {
   arrival_min?: number; start_min?: number;
@@ -82,14 +83,14 @@ export type OptimizationInput = {
   duration_overrides?: Record<string, number>;
   daily_composition?: DailyComposition;
   days: { date: string; start_min: number; end_min: number; start_point: PlanningPoint; end_point: PlanningPoint; breaks?: { start_min: number; end_min: number }[] }[];
-  budget_total: number; transport_mode: "walk" | "drive" | "transit";
+  transport_mode: "walk" | "drive" | "transit";
   max_leg_minutes?: number | null; max_total_walk_minutes?: number | null;
-  required_access?: string[];
+  required_access?: string[]; excluded_poi_ids?: string[];
   locked_items?: { poi_id: string; date: string; start_min?: number | null }[];
 };
 export type Plan = {
   id: number; letter: string; variant: string; name: string; votes: number; stale: boolean; lock_revision: number;
-  stats: { group_fit: number | null; total_cost: number; cost_unknown_count?: number; budget_enforced?: boolean;
+  stats: { group_fit: number | null; total_cost: number; cost_unknown_count?: number;
     daily_composition?: DailyComposition | null;
     routing_warnings?: string[];
     opening_hours_enforced?: boolean; walking_km_per_day: number | null;
@@ -102,7 +103,8 @@ export type PlansView = {
   plans: Plan[]; my_vote: number | null; voted: number; members: number; chosen_id: number | null;
   holidays: { date: string; name: string }[];
   availability_checked: boolean;
-  setup: { default_composition: DailyComposition; dates: string[]; is_owner: boolean; recommendations_ready: boolean; planning_data_configured: boolean; points: Place[]; configuration?: OptimizationInput | null };
+  setup: { default_composition: DailyComposition; dates: string[]; is_owner: boolean; recommendations_ready: boolean; planning_data_configured: boolean; points: Place[]; configuration?: OptimizationInput | null;
+    recommendation_plan: { base_plan_id: number | null; configuration: OptimizationInput | null } };
   latest_optimization: { id: number; status: string; error_code: string | null; solver_status: string;
     validation_status: string; configuration: OptimizationInput | null;
     candidate_selection?: { catalogue_count: number; eligible_catalogue_count: number; selected_count: number;

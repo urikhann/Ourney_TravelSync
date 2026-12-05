@@ -25,7 +25,7 @@ Python loader defaults to V3. See [dataset snapshots](docs/dataset_snapshots.md)
 
 The app supports driving itineraries, optional breakfast/evening stops, protected
 visits and group-approved changes. Known hours constrain visits; unknown or
-provisional hours retain warnings. Budget enforcement is outside the app's scope.
+provisional hours retain warnings.
 Full setup, configuration and architecture guides are indexed in [docs](docs/README.md).
 For retained scripts, compatibility fixtures and local build files, see
 [repository maintenance](docs/repository_maintenance.md).
@@ -148,8 +148,8 @@ lists have undefined satisfaction. The notebook demonstrates this comparison.
 The pipeline normalizes the full catalogue, then filters explicit eligible/excluded
 IDs before candidate selection and aggregation. Database runs
 also filter captured member exclusions by database UUID or exact category/category_name.
-The recommendation-only CLI/database adapter does not enforce budget, dates,
-operating hours, accessibility or routing feasibility. Its undefined utility/
+The recommendation-only CLI/database adapter does not enforce dates, operating
+hours, accessibility or routing feasibility. Its undefined utility/
 feasible-date fields remain SQL NULL and it does not certify an itinerary.
 The production web API invokes [Module H and E3](docs/optimizer_app_integration.md)
 separately, using explicit conditions and verified planning-data inputs.

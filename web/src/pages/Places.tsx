@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Info, ShieldCheck, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Check, Info, Plus, ShieldCheck, SlidersHorizontal, Sparkles } from "lucide-react";
 import { ApiError, api, message } from "../api";
-import type { GroupPick, Method, Recommendations, Trip } from "../types";
+import type { GroupPick, Method, Recommendations, RecommendationSelection, Trip } from "../types";
 import { ErrorBox, Loading, pct, reasonText, won } from "../ui";
 import { t as tr } from "../i18n";
 import TopBar from "../components/TopBar";
@@ -33,10 +33,14 @@ const tripDates = (t?: Trip) => {
 
 export default function Places() {
   const { id = "" } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
   const [openPoi, setOpenPoi] = useState<string | null>(null);
   const [showRemoved, setShowRemoved] = useState(false);
+  const selection = location.state as RecommendationSelection | null;
+  const setSelection = (draft: RecommendationSelection) => navigate(location.pathname, { replace: true, state: draft, preventScrollReset: true });
 
   const trip = useQuery({ queryKey: ["trip", id], queryFn: () => api.get<Trip>(`/trips/${id}`) });
   const recs = useQuery({
@@ -50,6 +54,8 @@ export default function Places() {
   });
 
   const r = recs.data;
+  const selected = selection?.runId === r?.run_id ? selection?.places ?? [] : [];
+  const canSelect = trip.data?.is_owner && r?.method === "gfar";
   const none = recs.error instanceof ApiError && recs.error.status === 404;
   const f = FILTERS.find((x) => x.key === filter)!;
   const list: GroupPick[] = (r?.group ?? []).filter((x) => filter === "all" || x.place?.features.some((c) => f.has.includes(c)));
@@ -88,6 +94,17 @@ export default function Places() {
               ))}
             </div>
             <ErrorBox error={rerun.error ? message(rerun.error) : null} />
+            {trip.data?.is_owner && !canSelect && <p className="muted small">{tr("Choose Fair (GFAR) to add places to the itinerary.")}</p>}
+            {canSelect && selected.length > 0 && (
+              <div className="card pad stack place-selection">
+                <div className="b" role="status">{tr("{n} must-visit places selected", { n: selected.length })}</div>
+                <div className="chips">{selected.map((p) => <span className="chip blue" key={p.id}>{p.name}
+                  <button type="button" className="chip-x" aria-label={tr("Remove {name}", { name: p.name })}
+                    onClick={() => setSelection({ runId: r.run_id, places: selected.filter((x) => x.id !== p.id) })}>×</button>
+                </span>)}</div>
+                <Link className="btn blue sm" to={`/trips/${id}/plan`} state={selection}>{tr("Plan with selected places")}</Link>
+              </div>
+            )}
 
             <div className="chips" style={{ marginBottom: 12 }}>
               {FILTERS.map((x) => (
@@ -101,34 +118,54 @@ export default function Places() {
             <div className="stack" style={{ gap: 10 }}>
               {list.map((x, i) => {
                 const p = x.place;
+                const name = p?.name ?? x.poi_id;
+                const added = selected.some((place) => place.id === x.poi_id);
+                const action = canSelect && (
+                  <div className="place-card-action">
+                    <button type="button" className={`btn sm ${added ? "ghost" : ""}`} aria-pressed={added}
+                      aria-label={tr(added ? "Remove {name} from selection" : "Add {name} to itinerary", { name })}
+                      disabled={rerun.isPending || (!added && selected.length >= 60)}
+                      onClick={() => setSelection({ runId: r.run_id, places: added
+                        ? selected.filter((place) => place.id !== x.poi_id)
+                        : [...selected, { id: x.poi_id, name }] })}>
+                      {added ? <Check size={15} /> : <Plus size={15} />} {tr(added ? "Must visit" : "Add to itinerary")}
+                    </button>
+                  </div>
+                );
                 if (i === 0) {
                   const { Icon } = placeLook(p?.features);
                   return (
-                    <button key={x.poi_id} className="card place-hero" onClick={() => setOpenPoi(x.poi_id)}>
-                      <div className="cover" style={{ background: p?.image_url ? `center / cover url("${p.image_url}"), ${gradient(p?.features)}` : gradient(p?.features) }}>
-                        <span className="chip"><Icon size={13} /> {p?.area}</span>
-                        <span className="lbl">{tr("#{n} GROUP PICK", { n: x.group_rank })}</span>
-                        <ScoreRing score={x.fit} />
-                      </div>
-                      <div className="body">
-                        <div className="pname">{p?.name ?? x.poi_id}</div>
-                        <div className="muted small" style={{ marginTop: 2 }}>{p ? `${won(p.avg_cost_krw)} · ${p.duration_min == null ? tr("Visit duration not applicable") : "~" + tr("{n} min", { n: p.duration_min })}${p.indoor ? " · " + tr("indoor") : ""}` : ""}</div>
-                        <div style={{ margin: "12px 0" }}><MemberScores scores={x.member_fit} names={r.members} /></div>
-                        <div className="eyebrow muted" style={{ marginBottom: 7 }}>{tr("Why this place")}</div>
-                        <div className="chips">{x.reasons.map((re) => <span key={re.code + re.text} className="chip green">{reasonText(re.text)}</span>)}</div>
-                      </div>
-                    </button>
+                    <article key={x.poi_id} className="card place-hero">
+                      <button type="button" className="place-card-detail" onClick={() => setOpenPoi(x.poi_id)}>
+                        <div className="cover" style={{ background: p?.image_url ? `center / cover url("${p.image_url}"), ${gradient(p?.features)}` : gradient(p?.features) }}>
+                          <span className="chip"><Icon size={13} /> {p?.area}</span>
+                          <span className="lbl">{tr("#{n} GROUP PICK", { n: x.group_rank })}</span>
+                          <ScoreRing score={x.fit} />
+                        </div>
+                        <div className="body">
+                          <div className="pname">{name}</div>
+                          <div className="muted small" style={{ marginTop: 2 }}>{p ? `${won(p.avg_cost_krw)} · ${p.duration_min == null ? tr("Visit duration not applicable") : "~" + tr("{n} min", { n: p.duration_min })}${p.indoor ? " · " + tr("indoor") : ""}` : ""}</div>
+                          <div style={{ margin: "12px 0" }}><MemberScores scores={x.member_fit} names={r.members} /></div>
+                          <div className="eyebrow muted" style={{ marginBottom: 7 }}>{tr("Why this place")}</div>
+                          <div className="chips">{x.reasons.map((re) => <span key={re.code + re.text} className="chip green">{reasonText(re.text)}</span>)}</div>
+                        </div>
+                      </button>
+                      {action}
+                    </article>
                   );
                 }
                 return (
-                  <button key={x.poi_id} className="card row" style={{ padding: "11px 12px", width: "100%", textAlign: "left" }} onClick={() => setOpenPoi(x.poi_id)}>
-                    <PlaceThumb features={p?.features} image={p?.image_url} size={50} />
-                    <div className="grow">
-                      <div className="b" style={{ fontSize: 14 }}>{p?.name ?? x.poi_id}</div>
-                      <div className="muted tiny" style={{ marginTop: 2 }}>{x.reasons.slice(0, 2).map((re) => reasonText(re.text)).join(" · ")}</div>
-                    </div>
-                    <div className="score" style={{ fontSize: 13 }}>{pct(x.fit)}</div>
-                  </button>
+                  <article key={x.poi_id} className="card">
+                    <button type="button" className="place-card-detail row" style={{ padding: "11px 12px" }} onClick={() => setOpenPoi(x.poi_id)}>
+                      <PlaceThumb features={p?.features} image={p?.image_url} size={50} />
+                      <div className="grow">
+                        <div className="b" style={{ fontSize: 14 }}>{name}</div>
+                        <div className="muted tiny" style={{ marginTop: 2 }}>{x.reasons.slice(0, 2).map((re) => reasonText(re.text)).join(" · ")}</div>
+                      </div>
+                      <div className="score" style={{ fontSize: 13 }}>{pct(x.fit)}</div>
+                    </button>
+                    {action}
+                  </article>
                 );
               })}
             </div>

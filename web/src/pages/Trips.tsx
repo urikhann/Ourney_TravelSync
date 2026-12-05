@@ -87,7 +87,7 @@ export default function Trips() {
             <span className="muted small">{tr("Where is the group going next?")}</span>
           </span>
         </button>
-        <LangSwitch compact />
+        <LangSwitch />
         <button className="iconbtn" aria-label={tr("My profile")} title={tr("My profile")} onClick={() => nav("/me")}><Settings size={17} /></button>
       </header>
 

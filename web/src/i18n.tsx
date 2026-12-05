@@ -2,12 +2,18 @@
 // Screens write the English text and wrap it: t("Join this trip") or t("{n} friends", { n: 3 }).
 // In Korean the same English text is looked up in i18n.ko.ts; anything not translated yet stays English.
 // The choice is saved in the browser and the whole screen re-renders when it changes (see LangProvider).
-import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
-import { Globe } from "lucide-react";
+import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import englishFlag from "./assets/flag-us.svg";
+import koreanFlag from "./assets/flag-kr.svg";
 import { KO } from "./i18n.ko";
 
 export type Lang = "en" | "ko";
 const KEY = "ts_lang";
+const LANGUAGES = {
+  en: { name: "English", flag: englishFlag },
+  ko: { name: "한국어", flag: koreanFlag },
+};
 
 function first(): Lang {
   try {
@@ -52,20 +58,54 @@ export function LangProvider({ children }: { children: ReactNode }) {
 
 export const useLang = () => useContext(Ctx);
 
-/** The EN / 한국어 switch. `compact`: one small button that switches to the other language (for headers). */
-export function LangSwitch({ dark = false, compact = false }: { dark?: boolean; compact?: boolean }) {
-  const { lang: l, setLang } = useLang();
-  if (compact)
-    return (
-      <button type="button" className="lang-toggle" onClick={() => setLang(l === "ko" ? "en" : "ko")}
-        aria-label={l === "ko" ? "Switch to English" : "한국어로 바꾸기"}>
-        <Globe size={15} aria-hidden="true" /> {l === "ko" ? "EN" : "한국어"}
-      </button>
-    );
+export function LangSwitch() {
+  const { lang, setLang } = useLang();
+  const dropdown = useRef<HTMLDetailsElement>(null);
+  const trigger = useRef<HTMLElement>(null);
+  const selected = LANGUAGES[lang];
+
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const control = dropdown.current;
+      if (control?.open && !control.contains(event.target as Node)) control.open = false;
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, []);
+
+  const close = () => {
+    if (dropdown.current) dropdown.current.open = false;
+    trigger.current?.focus();
+  };
+
   return (
-    <div className={"lang-switch" + (dark ? " dark" : "")} role="group" aria-label="Language / 언어">
-      <button type="button" aria-pressed={l === "en"} onClick={() => setLang("en")}>EN</button>
-      <button type="button" aria-pressed={l === "ko"} onClick={() => setLang("ko")}>한국어</button>
-    </div>
+    <details className="lang-select" ref={dropdown}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && event.currentTarget.open) {
+          event.stopPropagation();
+          close();
+        }
+      }}>
+      <summary className="lang-select-trigger" ref={trigger} aria-label={`${t("Language")} · ${selected.name}`}>
+        <img src={selected.flag} alt="" className="lang-flag" />
+        <span lang={lang}>{selected.name}</span>
+        <ChevronDown size={14} aria-hidden="true" />
+      </summary>
+      <div className="lang-select-options">
+        {(["en", "ko"] as const).map((code) => (
+          <button key={code} type="button" aria-pressed={lang === code} lang={code} onClick={() => {
+            close();
+            if (lang !== code) setLang(code);
+          }}>
+            <img src={LANGUAGES[code].flag} alt="" className="lang-flag" />
+            <span>{LANGUAGES[code].name}</span>
+            {lang === code && <Check size={14} aria-hidden="true" />}
+          </button>
+        ))}
+      </div>
+    </details>
   );
 }

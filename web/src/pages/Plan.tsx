@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, CircleCheck, Clock, Lock, LockOpen, Map, ThumbsUp } from "lucide-react";
 import { api, ApiError, message } from "../api";
-import type { DailyComposition, PlanItem, PlansView } from "../types";
+import type { DailyComposition, PlanItem, PlansView, RecommendationSelection } from "../types";
 import { isBreakfastVisit } from "../planLabels";
 import { ErrorBox, Loading, pct, weekday } from "../ui";
 import TopBar from "../components/TopBar";
@@ -26,6 +26,9 @@ const mealLabel = (it: PlanItem, date: string, policy?: DailyComposition | null)
 
 export default function Plan() {
   const { id = "" } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const selection = location.state as RecommendationSelection | null;
   const qc = useQueryClient();
   const [tab, setTab] = useState<number | null>(null);
   const [day, setDay] = useState(0);
@@ -52,6 +55,13 @@ export default function Plan() {
   if (!v) return <><TopBar title={t("Itinerary")} back={`/trips/${id}`} /><main className="content"><ErrorBox error={message(q.error)} /></main><TabBar tripId={id} /></>;
   const latestError = v.latest_optimization?.error_code;
   const failure = latestError ? message(new ApiError(409, latestError)) : null;
+  const selectionForm = selection && (
+    <OptimizationForm tripId={id} view={v} selection={selection} onSelectionSaved={(planId) => {
+      setTab(planId);
+      setDay(0);
+      navigate(location.pathname, { replace: true, state: null });
+    }} />
+  );
   /* Hidden on the timeline to reduce clutter; retain eligibility diagnostics.
   const excluded = v.latest_optimization?.eligibility.filter(p => !p.schedule_eligible) ?? [];
   const exclusions = excluded.length > 0 && <details className="card pad" style={{ marginTop: 12 }}><summary>{t("Excluded from automatic planning ({n})", { n: excluded.length })}</summary>
@@ -73,7 +83,7 @@ export default function Plan() {
             <ErrorBox error={failure} />
             <p className="small" style={{ marginTop: 10 }}>{t("No recommendations yet?")} <Link to={`/trips/${id}/places`}>{t("Go to Places")}</Link></p>
           </div>
-          <OptimizationForm tripId={id} view={v} />
+          {selectionForm ?? <OptimizationForm tripId={id} view={v} />}
           {/* {exclusions} */}
         </main>
         <TabBar tripId={id} />
@@ -97,7 +107,7 @@ export default function Plan() {
         {!!selected.stats.routing_warnings?.length && <div className="banner amber" role="status">{t("The routing allowance or provider quota was reached. This plan uses available saved routes; some alternatives could not be checked.")}</div>}
         {/* <div className="banner amber">{t(selected.stats.opening_hours_enforced ? "Known opening intervals and closures were checked. Visits with unknown hours need confirmation." : "This older plan did not enforce opening hours. Rebuild it to apply the current rules.")} {t("Weather and accessibility are not checked.")}</div> */}
         {selected.stale && <div className="banner amber">{t("Group inputs changed. This saved itinerary belongs to an earlier snapshot; rebuild it before approval.")}</div>}
-        <details className="pf-more" style={{ marginBottom: 12 }}><summary>{t("Change planning conditions")}</summary><OptimizationForm key={JSON.stringify(v.setup.configuration?.locked_items)} tripId={id} view={v} /></details>
+        {selectionForm ?? <details className="pf-more" style={{ marginBottom: 12 }}><summary>{t("Change planning conditions")}</summary><OptimizationForm key={JSON.stringify(v.setup.configuration?.locked_items)} tripId={id} view={v} /></details>}
         {/* {exclusions} */}
         <p className="muted small">{t("Schedule checked against saved routes, available hours and estimated visit durations")} · {t(selected.stats.solver_status === "OPTIMAL" ? "Best result proved for the configured objectives" : "A better plan may exist")}.</p>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>

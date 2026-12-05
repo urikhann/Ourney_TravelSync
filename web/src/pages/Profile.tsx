@@ -38,7 +38,7 @@ export default function Profile() {
             <div className="sheet-title" style={{ margin: 0 }}>{me.data?.name}</div>
             <div className="muted small" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{me.data?.email}</div>
           </div>
-          <LangSwitch compact />
+          <LangSwitch />
         </div>
 
         <div className="h2">{t("My travel preferences")} <small>{p?.saved ? t("used for every new trip") : t("not saved yet")}</small></div>

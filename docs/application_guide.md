@@ -45,8 +45,8 @@ available. See [proposal details](proposal_place_details.md).
   collect each member's hourly schedule.
 - Driving is the supported route mode. Missing route data stops planning.
 - Known hours and closures are enforced; unknown hours retain warnings.
-- Visit durations are estimates unless overridden. Budget limits and
-  accessibility assistance are not exposed as supported planning features. Chat shortcuts can request estimated indoor or lower-walking
+- Visit durations are estimates unless overridden. The app does not offer
+  accessibility assistance. Chat shortcuts can request estimated indoor or lower-walking
   alternatives; they do not obtain a weather forecast.
 - Costs show only supplied fees and fares. Hybrid relevance and GFAR gains are
   not measured satisfaction or acceptance probabilities.

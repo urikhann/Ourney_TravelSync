@@ -60,7 +60,7 @@ export default function AuthShell({ title, sub, subtitle, footer, children }: Pr
         <div className="ts-brand">
           <BrandMark /> TravelSync
         </div>
-        <div className="ts-auth-lang"><LangSwitch compact /></div>
+        <div className="ts-auth-lang"><LangSwitch /></div>
 
         <MergeArt />
 

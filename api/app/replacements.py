@@ -350,7 +350,7 @@ async def validate_proposal(db, trip, message, plan, audit, answer, *, intent_ov
 
 
 async def apply_draft(db, trip, msg):
-    from .proposals import published_plan
+    from .proposals import next_plan_letter, published_plan
     draft = db.get(OptimizationRun, msg.agent.get("draft_id"))
     plan, base = published_plan(db, trip.id)
     if not draft or draft.trip_id != trip.id or draft.status != "VALIDATED":
@@ -431,7 +431,7 @@ async def apply_draft(db, trip, msg):
             raw["evening_omitted"] = (refreshed.daily_composition.evening_enabled
                                       and not any(by_id[v.poi_id].visit_category == "evening" for v in day.items))
     # Keep the original as a separate version. The new audit becomes the published head.
-    new_plan = Itinerary(trip_id=trip.id, run_id=plan.run_id, letter=chr(min(ord(plan.letter)+1, ord("Z"))),
+    new_plan = Itinerary(trip_id=trip.id, run_id=plan.run_id, letter=next_plan_letter(db, trip.id),
         variant="optimized", days=rendered, stats={**plan.stats, "total_cost": checked.metrics["total_cost"],
         "group_fit": checked.metrics["mean_personal_fit"] if plan.stats.get("group_fit") is not None else None,
         "validation_status": "PASSED", "travel_minutes": checked.metrics["travel_minutes"],

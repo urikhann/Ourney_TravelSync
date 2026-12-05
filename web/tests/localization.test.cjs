@@ -2,6 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
 const ts = require('typescript');
 const root = path.join(__dirname, '../src');
 const compile = file => ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), {
@@ -23,7 +25,14 @@ function literalOptions(node) {
 }
 function i18n(language) {
   const result = {};
-  const requireStub = name => name === './i18n.ko' ? dictionary : name === 'react' ? { createContext: () => ({}) } : {};
+  const requireStub = name => {
+    if (name === './i18n.ko') return dictionary;
+    if (name.endsWith('.svg')) {
+      assert.ok(fs.existsSync(path.join(root, name)), `Missing asset: ${name}`);
+      return { default: name };
+    }
+    return require(name);
+  };
   new Function('require', 'exports', 'localStorage', 'navigator', compile('i18n.tsx'))(
     requireStub, result, { getItem: () => language }, { language });
   return result;
@@ -83,4 +92,12 @@ test('known system messages follow the selected language while source text is pr
   assert.equal(ko.systemText(question), KO[question]);
   assert.equal(ko.systemText('A member wrote this custom sentence.'), 'A member wrote this custom sentence.');
   assert.equal(en.systemText('고유한 장소 설명'), '고유한 장소 설명');
+});
+
+test('language dropdown shows flags before each label and marks the current language', () => {
+  const { LangProvider, LangSwitch } = i18n('ko');
+  const markup = renderToStaticMarkup(createElement(LangProvider, null, createElement(LangSwitch)));
+  assert.match(markup, /<summary[^>]*aria-label="언어 · 한국어"[^>]*><img src="[^"]*flag-kr\.svg"[^>]*\/><span lang="ko">한국어<\/span>/);
+  assert.match(markup, /<button[^>]*aria-pressed="false" lang="en"[^>]*><img src="[^"]*flag-us\.svg"[^>]*\/><span>English<\/span>/);
+  assert.match(markup, /<button[^>]*aria-pressed="true" lang="ko"[^>]*><img src="[^"]*flag-kr\.svg"[^>]*\/><span>한국어<\/span>/);
 });

@@ -128,8 +128,7 @@ separate explicit authorization in planning settings. Chat confirmation cannot
 unlock activities or cancel reservations. No new unlock endpoint was introduced.
 Newly selected POIs require positively verified dated hours. Retained visits follow
 the app's existing unknown-hours policy. Scoring, GFAR, explicit exclusions, date
-availability, route limits, meal/composition rules and the app's disabled budget
-policy remain unchanged.
+availability, route limits and meal and composition rules remain unchanged.
 
 All scopes share `replacements.persist_draft` and `apply_draft`. Versions, snapshots,
 E3, fresh approval evidence, rollback and majority voting therefore remain common.
