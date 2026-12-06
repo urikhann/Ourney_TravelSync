@@ -49,7 +49,7 @@ export default function PlaceSheet({ poiId, onClose, dates, start, rec, names, v
               <div className="small">{p.category || t("Category not available")}</div>
               <div className="muted small">{[p.area, won(p.avg_cost_krw), p.duration_min == null ? t("Visit duration not applicable") : "~" + t("{n} min", { n: p.duration_min }), p.indoor == null ? null : p.indoor ? t("indoor") : t("outdoor")].filter(Boolean).join(" · ")}</div>
             </div>
-            {rec && <div className="score" style={{ fontSize: 18 }}>{pct(rec.fit)}</div>}
+            {rec?.fit != null && <div className="score" style={{ fontSize: 18 }}>{pct(rec.fit)}</div>}
           </div>
 
           {rec && names && (

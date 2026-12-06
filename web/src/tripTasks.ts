@@ -14,6 +14,7 @@ export function useTripTasks(tripId: string) {
   const scope = userId && token && tripId ? JSON.stringify([userId, token, tripId]) : "";
   const snapshot = useSyncExternalStore(store.subscribe, () => store.read(scope));
   const markViewed = useCallback((results: readonly TaskResult[]) => store.markViewed(scope, results), [scope]);
+  const startNoticeExpiry = useCallback((id: number) => store.startNoticeExpiry(scope, id), [scope]);
   return {
     ...snapshot,
     start(key: string, kind: TaskKind, tab: TaskTab, run: (isCurrent: () => boolean) => Promise<TaskResult | void>) {
@@ -22,6 +23,7 @@ export function useTripTasks(tripId: string) {
     },
     dismiss: (noticeId: number) => store.dismiss(scope, noticeId),
     markViewed,
+    startNoticeExpiry,
   };
 }
 

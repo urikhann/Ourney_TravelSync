@@ -139,7 +139,7 @@ export default function Places() {
                         <div className="b" style={{ fontSize: 14 }}>{name}</div>
                         <div className="muted tiny" style={{ marginTop: 2 }}>{x.reasons.slice(0, 2).map((re) => reasonText(re.text)).join(" · ")}</div>
                       </div>
-                      <div className="score" style={{ fontSize: 13 }}>{pct(x.fit)}</div>
+                      {x.fit != null && <div className="score" style={{ fontSize: 13 }}>{pct(x.fit)}</div>}
                     </button>
                     {action}
                   </article>

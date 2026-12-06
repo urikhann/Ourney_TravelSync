@@ -104,6 +104,7 @@ export type PlansView = {
   holidays: { date: string; name: string }[];
   availability_checked: boolean;
   setup: { default_composition: DailyComposition; dates: string[]; is_owner: boolean; recommendations_ready: boolean; planning_data_configured: boolean; points: Place[]; configuration?: OptimizationInput | null;
+    recommendation_run_id?: number | null;
     recommendation_plan: { base_plan_id: number | null; configuration: OptimizationInput | null } };
   latest_optimization: { id: number; status: string; error_code: string | null; solver_status: string;
     validation_status: string; configuration: OptimizationInput | null;

@@ -113,7 +113,6 @@ export default function TripRoom() {
               );
             })}
           </div>
-          <div className="muted tiny" style={{ marginTop: 8 }}>{tr("Bar = how many friends are free (darker = more) · ✓ = you. Confirm each trip date for the agreed daily planning window.")}</div>
         </div>
 
         <div style={{ height: 14 }} />

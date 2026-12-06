@@ -86,3 +86,46 @@ test('one-use actions return an editable retry draft and expired sessions ignore
   assert.equal(store.read(scope).notices.length, 0);
   assert.deepEqual(store.read(scope).unread, []);
 });
+
+test('each displayed notification expires after ten seconds and leaves unread results intact', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const store = createTripTaskStore();
+  const scope = 'user/trip';
+  const complete = id => store.start(scope, {
+    key: 'recommendations', kind: 'recommendations', tab: 'places', isCurrent: () => true,
+    run: async () => ({ tab: 'places', id }),
+  });
+  await complete(1);
+  const [first] = store.read(scope).notices;
+  store.startNoticeExpiry(scope, first.id);
+  t.mock.timers.tick(4000);
+  await complete(2);
+  const [, second] = store.read(scope).notices;
+  store.startNoticeExpiry(scope, first.id);
+  store.startNoticeExpiry(scope, second.id);
+  t.mock.timers.tick(5999);
+  assert.deepEqual(store.read(scope).notices, [first, second]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(store.read(scope).notices, [second]);
+  t.mock.timers.tick(4000);
+  assert.deepEqual(store.read(scope).notices, []);
+  assert.deepEqual(store.read(scope).unread.map(result => result.id), [1, 2]);
+});
+
+test('manually closing a notification cancels its timer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const store = createTripTaskStore();
+  const scope = 'user/trip';
+  await store.start(scope, {
+    key: 'agent', kind: 'agent', tab: 'chat', isCurrent: () => true,
+    run: async () => { throw new Error('Request failed'); },
+  });
+  const [notice] = store.read(scope).notices;
+  store.startNoticeExpiry(scope, notice.id);
+  store.dismiss(scope, notice.id);
+  assert.deepEqual(store.read(scope).notices, []);
+  const onChange = t.mock.fn();
+  store.subscribe(onChange);
+  t.mock.timers.tick(10000);
+  assert.equal(onChange.mock.callCount(), 0);
+});

@@ -1,10 +1,48 @@
 """Direct selection uses the real candidate retrieval, solver and final validation."""
 from copy import deepcopy
 
-from app import config
+from app import config, services
 
 from .conftest import real_rec
 from .test_optimizer_integration import audits, c, ready
+
+
+def test_must_visit_dates_use_the_optimizer_closure_facts_without_routing(monkeypatch):
+    dates = ("2026-11-06", "2026-11-07", "2026-11-08")
+    headers, trip_id, rec = ready(individual_method="feature_mean", days=dates)
+    closed, open_or_unknown = [p["poi_id"] for p in rec["group"][:2]]
+    seen = []
+
+    async def operating_snapshot(request, *, selected=False):
+        assert selected and request["route_legs"] == []
+        assert [day["date"] for day in request["days"]] == list(dates)
+        assert request["dataset_version"] == rec["dataset_version"]
+        seen.append(request)
+        known = {"status": "KNOWN", "source": "test schedule", "verified_at": "2026-11-01T00:00:00Z"}
+        provisional = {**known, "status": "ESTIMATED", "source": "provisional-hours:test",
+                       "rule_version": "provisional-hours-1.0"}
+        return {
+            **{k: request[k] for k in ("schema_version", "context_id", "dataset_version", "transport_mode")},
+            "operating_snapshot_id": "fixture", "routing_version": "fixture", "routing_attempts": {}, "edges": [],
+            "pois": [
+                {"poi_id": closed, "operations": {
+                    dates[0]: {"closed": {**known, "value": True}},
+                    dates[1]: {"closed": {**provisional, "value": True}},
+                }},
+                {"poi_id": open_or_unknown, "operations": {
+                    dates[0]: {"closed": {**known, "value": False}},
+                    dates[1]: {"closed": {"status": "ESTIMATED", "value": True}},
+                }},
+            ],
+        }
+
+    monkeypatch.setattr(services, "planning_data", operating_snapshot)
+    response = c.post(f"/trips/{trip_id}/planning-closures", headers=headers,
+                      json={"poi_ids": [closed, open_or_unknown, closed]})
+    assert response.status_code == 200, response.text
+    assert response.json() == {closed: list(dates[:2]), open_or_unknown: []}
+    assert seen[0]["pois"] == [{"poi_id": closed}, {"poi_id": open_or_unknown}]
+    assert audits(trip_id) == []
 
 
 def test_build_around_selected_recommendations_and_keep_saved_plan(planning_adapter, monkeypatch):

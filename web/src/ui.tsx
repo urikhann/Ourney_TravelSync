@@ -28,7 +28,7 @@ export function useToast() {
 export const won = (n: number | null | undefined) => (n == null ? t("Price unknown") : n === 0 ? t("Free")
   : locale() === "ko-KR" ? `${(Math.round(n / 1000) * 1000).toLocaleString("ko-KR")}원` : `₩${Math.round(n / 1000)}k`);
 /** A 0–1 recommender score shown as a percentage ("fit"). */
-export const pct = (x: number | null | undefined) => (x == null ? "–" : `${Math.round(x * 100)}%`);
+export const pct = (x: number) => `${Math.round(x * 100)}%`;
 export const fmtDate = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString(locale(), { weekday: "short", month: "short", day: "numeric" });
 export const weekday = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString(locale(), { weekday: "short" });

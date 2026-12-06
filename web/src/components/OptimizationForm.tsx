@@ -5,7 +5,7 @@
 // Must-visit places and visit durations are optional, under "More options".
 // The request sent to /itineraries/generate is the same as before (OptimizationInput).
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Car, ChevronRight, Clock, Flag, Loader, MapPin, Plus, Sparkles, X } from "lucide-react";
 import { api, message } from "../api";
@@ -95,6 +95,25 @@ export default function OptimizationForm({ tripId, view, selection }: {
     : points.filter((p) => p.field_status.tourism !== "EXCLUDED_LODGING").slice(0, 6)
       .map((p) => ({ id: p.id, name: p.name, duration_min: p.duration_min ?? undefined }));
   const nameOf = (id: string) => names[id] ?? points.find((p) => p.id === id)?.name ?? id;
+  const closureIds = [...new Set([...(selection?.places.map(p => p.id) ?? []), ...locks.map(l => l.poi_id)])].sort();
+  const batches = Array.from({ length: Math.ceil(closureIds.length / 60) },
+    (_, i) => closureIds.slice(i * 60, (i + 1) * 60));
+  if (chosen && !closureIds.includes(chosen.id)) batches.push([chosen.id]);
+  const closureQueries = useQueries({
+    queries: batches.map(poiIds => ({
+      queryKey: ["planning-closures", tripId, view.setup.recommendation_run_id, poiIds],
+      queryFn: () => api.post<Record<string, string[]>>(`/trips/${tripId}/planning-closures`, { poi_ids: poiIds }),
+      enabled: view.setup.is_owner && view.setup.recommendations_ready && view.setup.planning_data_configured,
+      staleTime: 30_000,
+      retry: false,
+    })),
+  });
+  const checkingClosures = closureQueries.some(query => query.isLoading);
+  const closures = new Map(closureQueries.flatMap(query => Object.entries(query.data ?? {})));
+  const isClosed = (poiId: string, date: string) => closures.get(poiId)?.includes(date) === true;
+  const dateLabel = (poiId: string, date: string) => isClosed(poiId, date)
+    ? t("{date} - Closed", { date: fmtDate(date) })
+    : fmtDate(date);
 
   const taskState = useTripTasks(tripId);
   const generate = taskState.tasks.get("generate-plan");
@@ -126,6 +145,12 @@ export default function OptimizationForm({ tripId, view, selection }: {
   ].filter(Boolean) as string[]);
   if (selectedLocks.some((l) => !dates.includes(l.date))) problems.push(t("Choose a day for every selected place."));
   if (locks.length + selectedLocks.length > 60) problems.push(t("An itinerary can have up to 60 must-visit places."));
+  for (const lock of [...locks, ...selectedLocks]) {
+    if (isClosed(lock.poi_id, lock.date)) {
+      const name = selection?.places.find(p => p.id === lock.poi_id)?.name ?? nameOf(lock.poi_id);
+      problems.push(t("{place} is closed on {date}.", { place: name, date: fmtDate(lock.date) }));
+    }
+  }
 
   if (!view.setup.is_owner) return <p className="muted small">{t("The trip owner sets the conditions and builds the itinerary.")}</p>;
   if (!view.setup.recommendations_ready) return <p className="muted small">{t("First")} <Link to={`/trips/${tripId}/places`}>{t("generate GFAR recommendations")}</Link>.</p>;
@@ -136,7 +161,7 @@ export default function OptimizationForm({ tripId, view, selection }: {
   const set = (patch: Partial<Day>) => setDaily(daily.map((d, j) => (j === cur ? { ...d, ...patch } : d)));
 
   const submit = () => {
-    if (problems.length) return;
+    if (checkingClosures || problems.length) return;
     run({
       transport_mode: selection ? prior?.transport_mode ?? "drive" : "drive",
       gap_policy: prior?.gap_policy,
@@ -167,10 +192,11 @@ export default function OptimizationForm({ tripId, view, selection }: {
               const lock = locks.find((l) => l.poi_id === p.id);
               return <label className="row" key={p.id} style={{ justifyContent: "space-between", gap: 8 }}>
                 <span>{p.name}</span>
-                <select value={lock?.date ?? selectedDates[p.id]} disabled={!!lock || generate?.pending}
+                <select value={lock?.date ?? (isClosed(p.id, selectedDates[p.id]) ? "" : selectedDates[p.id])}
+                  disabled={!!lock || generate?.pending || checkingClosures}
                   onChange={(e) => setSelectedDates({ ...selectedDates, [p.id]: e.target.value })}>
                   <option value="">{t("Choose a day")}</option>
-                  {dates.map((date) => <option value={date} key={date}>{fmtDate(date)}</option>)}
+                  {dates.map(date => <option key={date} value={date} disabled={isClosed(p.id, date)}>{dateLabel(p.id, date)}</option>)}
                 </select>
               </label>;
             })}
@@ -246,10 +272,13 @@ export default function OptimizationForm({ tripId, view, selection }: {
           <div className="pf-chosen">
             <div className="b">{chosen.name}</div>
             <div className="chips" style={{ margin: "8px 0" }}>
-              {dates.map((d, i) => <button key={d} type="button" className={"chip " + (chosenDay === d ? "blue" : "white")} onClick={() => setChosenDay(d)}>{t("Day {n}", { n: i + 1 })}</button>)}
+              {dates.map(d => <button key={d} type="button"
+                className={"chip pf-lock-date " + (chosenDay === d && !isClosed(chosen.id, d) ? "blue" : "white")}
+                disabled={checkingClosures || isClosed(chosen.id, d)} onClick={() => setChosenDay(d)}>{dateLabel(chosen.id, d)}</button>)}
             </div>
             <div className="row" style={{ gap: 8 }}>
-              <button type="button" className="btn sm grow" disabled={[...locks, ...selectedLocks].some((l) => l.poi_id === chosen.id) || locks.length + selectedLocks.length >= 60}
+              <button type="button" className="btn sm grow" disabled={checkingClosures || isClosed(chosen.id, chosenDay)
+                || [...locks, ...selectedLocks].some((l) => l.poi_id === chosen.id) || locks.length + selectedLocks.length >= 60}
                 onClick={() => setLocks([...locks, { poi_id: chosen.id, date: chosenDay }])}><Plus size={15} /> {t("Must visit")}</button>
               <input className="pf-min" type="number" min="1" max="1440" step="1" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder={t("min")} aria-label={t("Visit duration (minutes)")} />
               <button type="button" className="btn ghost sm" style={{ width: "auto", padding: "0 12px" }}
@@ -271,7 +300,7 @@ export default function OptimizationForm({ tripId, view, selection }: {
 
       {!view.setup.planning_data_configured && <div className="banner amber" role="status">{t("Verified operating and route data are not configured. Recommendations stay available; an itinerary cannot be verified yet.")}</div>}
         {problems.length > 0 && <div className="pf-todo small">{problems.map((p) => <div key={p}>• {p}</div>)}</div>}
-      <button className="btn blue pf-build" disabled={generate?.pending || !view.setup.planning_data_configured || problems.length > 0}>
+      <button className="btn blue pf-build" disabled={generate?.pending || checkingClosures || !view.setup.planning_data_configured || problems.length > 0}>
         {generate?.pending ? <><Loader size={17} className="spin" /> {t("Checking and optimizing…")}</>
           : <><Sparkles size={17} /> {selection ? t("Build around selected places") : view.plans.length ? t("Rebuild itinerary") : t("Build itinerary")}</>}
       </button>

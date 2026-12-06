@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useLocation, useMatch } from "react-router-dom";
 import { CircleAlert, CircleCheck, X } from "lucide-react";
 import { message } from "../api";
@@ -7,7 +8,10 @@ import { useTripTasks } from "../tripTasks";
 
 export default function TripTaskNotifications() {
   const tripId = useMatch("/trips/:id/*")?.params.id ?? "";
-  const { notices, dismiss } = useTripTasks(tripId);
+  const { notices, dismiss, startNoticeExpiry } = useTripTasks(tripId);
+  useEffect(() => {
+    notices.forEach(notice => startNoticeExpiry(notice.id));
+  }, [notices, startNoticeExpiry]);
   if (!notices.length) return null;
   return <aside className="task-notices" aria-label={t("Trip task notification")}>
     {[...notices].reverse().map(notice => <Notification key={notice.id} tripId={tripId} notice={notice}

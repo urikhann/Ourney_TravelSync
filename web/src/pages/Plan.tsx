@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CircleCheck, Clock, Lock, LockOpen, Map, ThumbsUp } from "lucide-react";
+import { CalendarDays, CircleCheck, Clock, Flag, Lock, LockOpen, Map, MapPin, ThumbsUp } from "lucide-react";
 import { api, ApiError, message } from "../api";
 import type { DailyComposition, PlanItem, PlansView, RecommendationSelection } from "../types";
 import { isBreakfastVisit } from "../planLabels";
@@ -119,7 +119,6 @@ export default function Plan() {
         {selected.stale && <div className="banner amber">{t("Group inputs changed. This saved itinerary belongs to an earlier snapshot; rebuild it before approval.")}</div>}
         {selectionForm ?? <details className="pf-more" style={{ marginBottom: 12 }}><summary>{t("Change planning conditions")}</summary><OptimizationForm key={JSON.stringify(v.setup.configuration?.locked_items)} tripId={id} view={v} /></details>}
         {/* {exclusions} */}
-        <p className="muted small">{t("Schedule checked against saved routes, available hours and estimated visit durations")} · {t(selected.stats.solver_status === "OPTIMAL" ? "Best result proved for the configured objectives" : "A better plan may exist")}.</p>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
           {v.plans.map((p) => {
             const on = p.id === selected.id;
@@ -160,7 +159,10 @@ export default function Plan() {
         <div className="tl">
           {v.setup.is_owner && <p className="muted small">{t("Tap the dot beside a place to lock or unlock it.")}</p>}
           <ErrorBox error={placeLock.error ? message(placeLock.error) : null} />
-          <p className="muted small">{t("Leave {place} at {time}", { place: d.start_label, time: d.start })}</p>
+          <p className="row muted small tl-endpoint">
+            <Flag size={15} aria-hidden="true" />
+            <span>{t("Leave {place} at {time}", { place: d.start_label, time: d.start })}</span>
+          </p>
           {d.items.map((it, index) => {
             const moved = !!it.moved_from;
             const col = moved ? "#E0A21B" : "var(--blue)";
@@ -219,7 +221,10 @@ export default function Plan() {
               </div>
             );
           })}
-          <p className="muted small">{t("Return: {n} min to {place} · arrive {time}", { n: d.return_travel_minutes, place: d.end_label, time: d.end_arrival })}</p>
+          <p className="row muted small tl-endpoint">
+            <MapPin size={15} aria-hidden="true" />
+            <span>{t("Return: {n} min to {place} · arrive {time}", { n: d.return_travel_minutes, place: d.end_label, time: d.end_arrival })}</span>
+          </p>
           {d.items.length === 0 && <p className="muted small">{t("Nothing fits this day — try rebuilding the plans.")}</p>}
         </div>
 

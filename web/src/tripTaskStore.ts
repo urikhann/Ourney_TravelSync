@@ -36,16 +36,29 @@ export class TaskFailure extends Error {
 
 const empty: Snapshot = { tasks: new Map(), notices: [], unread: [] };
 const resultKey = (result: TaskResult) => `${result.tab}:${result.id}`;
+const NOTICE_DURATION_MS = 10_000;
 
 export function createTripTaskStore() {
   const scopes = new Map<string, Snapshot>();
   const completed = new Map<string, Set<string>>();
   const listeners = new Set<() => void>();
+  const noticeTimers = new Map<number, ReturnType<typeof setTimeout>>();
   let sequence = 0;
   const read = (scope: string) => scopes.get(scope) ?? empty;
   const update = (scope: string, snapshot: Snapshot) => {
     scopes.set(scope, snapshot);
     listeners.forEach((listener) => listener());
+  };
+  const cancelExpiry = (id: number) => {
+    clearTimeout(noticeTimers.get(id));
+    noticeTimers.delete(id);
+  };
+  const dismiss = (scope: string, id: number) => {
+    const current = read(scope);
+    const notices = current.notices.filter(notice => notice.id !== id);
+    if (notices.length === current.notices.length) return;
+    cancelExpiry(id);
+    update(scope, { ...current, notices });
   };
 
   const start = async (scope: string, request: TaskRequest) => {
@@ -55,6 +68,7 @@ export function createTripTaskStore() {
     if (!scope || !isCurrent() || previous?.pending) return;
     const id = ++sequence;
     const tasks = new Map(before.tasks).set(key, { tab, pending: true });
+    if (previous?.noticeId != null) cancelExpiry(previous.noticeId);
     update(scope, { ...before, tasks, notices: before.notices.filter(n => n.id !== previous?.noticeId) });
     try {
       const result = await run();
@@ -89,13 +103,14 @@ export function createTripTaskStore() {
   return {
     read,
     start,
+    dismiss,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    dismiss(scope: string, id: number) {
-      const current = read(scope);
-      update(scope, { ...current, notices: current.notices.filter(notice => notice.id !== id) });
+    startNoticeExpiry(scope: string, id: number) {
+      if (noticeTimers.has(id) || !read(scope).notices.some(notice => notice.id === id)) return;
+      noticeTimers.set(id, setTimeout(() => dismiss(scope, id), NOTICE_DURATION_MS));
     },
     markViewed(scope: string, results: readonly TaskResult[]) {
       const current = read(scope);
