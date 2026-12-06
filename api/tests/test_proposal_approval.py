@@ -32,24 +32,30 @@ def replacement_fixture_clock(monkeypatch):
     monkeypatch.setattr(recommendations, "build_request", seeded)
 
 
-def planned_trip(members=2, *, transport_mode="walk"):
-    """A trip with `members` people and one published plan."""
+def recommended_trip(members=2, *, dates=(DAY,)):
+    """A trip with `members` people and current recommendations."""
     heads = [signup("Ap" + uuid4().hex[:10]) for _ in range(members)]
-    trip = c.post("/trips", headers=heads[0], json=dict(name="Approval", start_date=DAY, end_date=DAY)).json()
+    trip = c.post("/trips", headers=heads[0], json=dict(name="Approval", start_date=dates[0], end_date=dates[-1])).json()
     for h in heads[1:]:
         assert c.post(f"/trips/join/{trip['invite_code']}", headers=h).status_code == 200
     for h in heads:
         c.put(f"/trips/{trip['id']}/preferences/me", headers=h, json={"ratings": dict.fromkeys(FEATURES, 3)})
-        c.put(f"/trips/{trip['id']}/availability", headers=h, json={"dates": [DAY]})
+        c.put(f"/trips/{trip['id']}/availability", headers=h, json={"dates": list(dates)})
     r = c.post(f"/trips/{trip['id']}/recommendations", headers=heads[0],
                json={"group_k": 3, "individual_method": "feature_mean"})
     assert r.status_code == 200, r.text
-    res = generate(heads[0], trip["id"], {**configuration(), "transport_mode": transport_mode})
+    return heads, trip["id"]
+
+
+def planned_trip(members=2, *, transport_mode="walk"):
+    """A trip with `members` people and one published plan."""
+    heads, tid = recommended_trip(members)
+    res = generate(heads[0], tid, {**configuration(), "transport_mode": transport_mode})
     assert res.status_code == 200, res.text
-    return heads, trip["id"], res.json()["plans"][0]
+    return heads, tid, res.json()["plans"][0]
 
 
-def swap_for(tid, plan):
+def swap_for(tid, plan, *, replacement_id=None):
     """A realistic suggestion: replace one non-meal stop with another retrieved candidate."""
     items = plan["days"][0]["items"]
     stop = next(i for i in items if i.get("visit_category") == "activity" and not i.get("locked"))
@@ -59,7 +65,8 @@ def swap_for(tid, plan):
                           .order_by(OptimizationRun.id.desc()))
         candidates = audit.optimizer_request["candidates"]
     # like the agent's find_places: same kind of stop, not already in the plan
-    new = next(r["poi_id"] for r in candidates if r["poi_id"] not in in_plan and r["visit_category"] == "activity")
+    new = next(r["poi_id"] for r in candidates if r["poi_id"] not in in_plan and r["visit_category"] == "activity"
+               and (replacement_id is None or r["poi_id"] == replacement_id))
     return stop, new, {"date": DAY, "remove_item_ids": [f"{DAY}@{stop['start']}"], "add": [{"poi_id": new, "start": stop["start"]}]}
 
 

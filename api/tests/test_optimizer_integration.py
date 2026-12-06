@@ -117,9 +117,11 @@ def test_no_adapter_fails_without_greedy_fallback(monkeypatch):
     ("route_duration", "ROUTE_UNAVAILABLE"),
     ("route_fare", "ROUTE_UNAVAILABLE"),
 ])
-def test_missing_planning_evidence_keeps_previous_plan_and_votes(planning_adapter, missing, reason):
+def test_missing_planning_evidence_keeps_previous_plan_and_votes(compact_planning_adapter, missing, reason):
     h, tid, _ = ready()
-    old = generate(h, tid).json()["plans"][0]
+    initial = generate(h, tid)
+    assert initial.status_code == 200, initial.text
+    old = initial.json()["plans"][0]
     c.post(f"/itineraries/{old['id']}/vote", headers=h)
     def unknown(req, response):
         for p in response["pois"]:
@@ -133,7 +135,7 @@ def test_missing_planning_evidence_keeps_previous_plan_and_votes(planning_adapte
             for edge in response["edges"]:
                 edge[field] = None
         return response
-    planning_adapter.transform = unknown
+    compact_planning_adapter.transform = unknown
     failed = generate(h, tid)
     assert failed.status_code == 409 and failed.json()["detail"] == "optimizer_insufficient_candidates"
     view = c.get(f"/trips/{tid}/itineraries", headers=h).json()
@@ -218,7 +220,7 @@ def test_legacy_rows_are_not_published_or_votable():
     assert c.post(f"/itineraries/{pid}/vote", headers=h).status_code == 409
 
 
-def test_adapter_auth_is_header_only(monkeypatch, planning_adapter):
+def test_adapter_auth_is_header_only(monkeypatch, compact_planning_adapter):
     import httpx
     h, tid, _ = ready()
     seen = []
@@ -270,13 +272,14 @@ def test_saved_snapshot_is_preserved_but_not_approvable_after_member_change(comp
     assert c.post(f"/itineraries/{old['id']}/vote", headers=h).json()["detail"] == "optimizer_inputs_changed"
 
 
-def test_missing_place_cost_does_not_block_generation(planning_adapter):
+def test_missing_place_cost_does_not_block_generation(compact_planning_adapter):
     h, tid, _ = ready()
+    restrict_routes = compact_planning_adapter.transform
     def unknown_cost(req, response):
         for p in response["pois"]:
             p["cost_per_person"] = {}
-        return response
-    planning_adapter.transform = unknown_cost
+        return restrict_routes(req, response)
+    compact_planning_adapter.transform = unknown_cost
     response = generate(h, tid)
     assert response.status_code == 200, response.text
     plan = response.json()["plans"][0]
