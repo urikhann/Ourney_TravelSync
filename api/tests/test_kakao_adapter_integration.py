@@ -21,6 +21,13 @@ def test_kakao_adapter_to_optimizer_and_e3(monkeypatch, planning_adapter, tmp_pa
     adapter = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(adapter)
     stamp = datetime.now(timezone.utc).isoformat()
+    dates = ("2026-11-06", "2026-11-07")[:day_count]
+    body = configuration(dates)
+    start = body["days"][0]["start_point"]
+    start_coordinates = f"{start['longitude']},{start['latitude']}"
+    # The repair case needs alternate outbound legs and the normal meal and
+    # activity mix. Keep its search small enough to exercise route repair in CI.
+    repair_pois = {"bmuseum", "bmoa", "gwangalli", "milmyeon", "stew"}
 
     def fact(value):
         return dict(value=value, status="KNOWN", source="synthetic fixture", verified_at=stamp)
@@ -28,15 +35,18 @@ def test_kakao_adapter_to_optimizer_and_e3(monkeypatch, planning_adapter, tmp_pa
     def operating(version, ids, days):
         return {pid: dict(poi_id=pid, duration_min=fact(30), cost_per_person=fact(100),
                          operations={d.isoformat(): dict(openings=fact([dict(start_min=480, end_min=1320)]),
-                                                         closed=fact(False), event_active=fact(True)) for d in days})
+                                                             closed=fact(repair_needed and pid not in repair_pois),
+                                                             event_active=fact(True)) for d in days})
                 for pid in ids}
 
     # Exercise the real selected-leg adapter, replacing only the provider.
     real_client = httpx.AsyncClient
 
     calls = []
+    blocked_pair = None
     provider_requests = Counter()
     def respond(req):
+        nonlocal blocked_pair
         assert req.headers["Authorization"] == "KakaoAK synthetic-key"
         if req.method == "GET":
             assert req.url.params["avoid"] == "toll"
@@ -53,8 +63,11 @@ def test_kakao_adapter_to_optimizer_and_e3(monkeypatch, planning_adapter, tmp_pa
         for key, pair in pairs:
             assert pair not in calls
             calls.append(pair)
-            # Only the first selected leg is impossible in the repair case.
-            duration = 86400 if repair_needed and len(calls) == 1 else 60
+            # Block the first departure from the day endpoint regardless of
+            # the order in which the adapter sends concurrent requests.
+            if repair_needed and blocked_pair is None and pair[0] == start_coordinates:
+                blocked_pair = pair
+            duration = 86400 if pair == blocked_pair else 60
             routes.append(dict(key=key, result_code=0,
                 summary=dict(duration=duration, distance=500, fare=dict(toll=0))))
         return httpx.Response(200, json={"routes": routes})
@@ -77,9 +90,7 @@ def test_kakao_adapter_to_optimizer_and_e3(monkeypatch, planning_adapter, tmp_pa
     monkeypatch.setattr(config, "OPTIMIZER_SEARCH_SECONDS", 20)
     monkeypatch.setitem(services.TEST_TRANSPORTS, config.PLANNING_DATA_URL, httpx.ASGITransport(app=adapter.app))
     try:
-        dates = ("2026-11-06", "2026-11-07")[:day_count]
         headers, tid, _ = ready(individual_method="feature_mean", days=dates)
-        body = configuration(dates)
         if day_count == 2:
             body["days"][1]["start_point"] = dict(label="Second day start", latitude=35.16, longitude=129.11)
         body["transport_mode"] = "drive"
@@ -103,12 +114,16 @@ def test_kakao_adapter_to_optimizer_and_e3(monkeypatch, planning_adapter, tmp_pa
         coordinates = lambda pid: f"{points[pid]['longitude']},{points[pid]['latitude']}"
         assert set(calls) == {(coordinates(leg["origin"]), coordinates(leg["destination"]))
                               for leg in requested_legs}
-        if not repair_needed:
-            days = result.json()["plans"][0]["days"]
-            assert [day["date"] for day in days] == list(dates)
-            published = list(drive_planning.chosen_edges(replacements.plans(days)))
-            assert set((d.isoformat(), a, b) for d, a, b in published) <= {
-                (leg["date"], leg["origin"], leg["destination"]) for leg in requested_legs}
+        days = plan["days"]
+        assert [day["date"] for day in days] == list(dates)
+        published = list(drive_planning.chosen_edges(replacements.plans(days)))
+        assert {(d.isoformat(), a, b) for d, a, b in published} <= {
+            (leg["date"], leg["origin"], leg["destination"]) for leg in requested_legs}
+        if repair_needed:
+            outbound = next(leg for leg in rounds[0]["requested_legs"] if leg["origin"] == days[0]["start_point"])
+            assert blocked_pair == (coordinates(outbound["origin"]), coordinates(outbound["destination"]))
+            assert blocked_pair not in {(coordinates(a), coordinates(b)) for _, a, b in published}
+        else:
             for day in days:
                 assert day["return_travel_minutes"] == 1
                 requested = rounds[0]["requested_legs"]
