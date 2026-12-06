@@ -24,7 +24,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError(0, "network_error");
   }
-  if (res.status === 401 && token) {
+  if (res.status === 401 && token && getToken() === token) {
     setToken(null);
     const next = encodeURIComponent(location.pathname);
     location.assign(`/login?next=${next}`);

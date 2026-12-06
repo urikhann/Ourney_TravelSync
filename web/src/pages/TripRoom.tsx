@@ -3,7 +3,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calendar, Check, Clock, Copy, Link2Off, Loader, Settings, SlidersHorizontal, Sparkles, Users } from "lucide-react";
 import { api, message } from "../api";
-import type { Recommendations, Trip } from "../types";
+import type { Trip } from "../types";
+import { useGenerateRecommendations } from "../tripTasks";
 import { ErrorBox, Loading, Toast, fmtDate, useToast, weekday } from "../ui";
 import TopBar from "../components/TopBar";
 import TabBar from "../components/TabBar";
@@ -43,15 +44,7 @@ export default function TripRoom() {
     mutationFn: () => api.post<{ nudged: string[] }>(`/trips/${id}/nudge`),
     onSuccess: (r) => toast.show(r.nudged.length ? tr("Reminder sent to {names}", { names: r.nudged.join(", ") }) : tr("Nobody to remind")),
   });
-  // Recommendations precede explicit dates/endpoints and E2/E3 planning.
-  const generate = useMutation({
-    mutationFn: async () => {
-      const recs = await api.post<Recommendations>(`/trips/${id}/recommendations`, {});
-      qc.setQueryData(["recs", id], recs);
-      await qc.invalidateQueries({ queryKey: ["plans", id] });
-    },
-    onSuccess: () => nav(`/trips/${id}/plan`),
-  });
+  const generate = useGenerateRecommendations(id);
 
   const t = trip.data;
   const days = useMemo(() => {
@@ -129,8 +122,8 @@ export default function TripRoom() {
         ) : waiting.length ? (
           <button className="btn blue" disabled><Clock size={17} /> {tr("Waiting for {names}", { names: waiting.join(", ") })}</button>
         ) : (
-          <button className="btn blue" disabled={generate.isPending} onClick={() => generate.mutate()}>
-            {generate.isPending ? <><Loader size={18} className="spin" /> {tr("Finding group recommendations…")}</> : <><Sparkles size={18} /> {tr("Recommend and plan")}</>}
+          <button className="btn blue" disabled={generate.isPending} onClick={generate.run}>
+            {generate.isPending ? <><Loader size={18} className="spin" /> {tr("Finding group recommendations…")}</> : <><Sparkles size={18} /> {tr("Get recommendations")}</>}
           </button>
         )}
         <div style={{ marginTop: 10 }}><ErrorBox error={generate.error ? message(generate.error) : null} /></div>

@@ -165,7 +165,7 @@ export type AgentInfo = {
   pending_action?: { id: string; status: string; question_message_id: number | null; authorized_user_id: string; expires_at: string };
   affected_activities?: { date: string; poi_id: string; start_min: number; departure_min: number }[];
   removed?: { poi_id: string; start: string; name: string }[];
-  result?: { status: ProposalStatus; reason?: string; start?: string | null; mode?: "keep" | "rebuild";
+  result?: { status: ProposalStatus; reason?: string; start?: string | null; mode?: "keep" | "rebuild"; plan_run_id?: number;
     approve?: number; members?: number; date?: string; added?: string[] };
   event?: string;
 };

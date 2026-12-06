@@ -5,7 +5,7 @@
 // Must-visit places and visit durations are optional, under "More options".
 // The request sent to /itineraries/generate is the same as before (OptimizationInput).
 import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Car, ChevronRight, Clock, Flag, Loader, MapPin, Plus, Sparkles, X } from "lucide-react";
 import { api, message } from "../api";
@@ -13,6 +13,7 @@ import { t } from "../i18n";
 import type { OptimizationInput, PlanningPoint, PlansView, RecommendationSelection } from "../types";
 import { ErrorBox, fmtDate, weekday } from "../ui";
 import LocationPicker from "./LocationPicker";
+import { useTripTasks } from "../tripTasks";
 
 const clock = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 const minute = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -47,8 +48,8 @@ function PlaceButton({ icon, label, value, onClick }: { icon: React.ReactNode; l
   );
 }
 
-export default function OptimizationForm({ tripId, view, selection, onSelectionSaved }: {
-  tripId: string; view: PlansView; selection?: RecommendationSelection; onSelectionSaved?: (planId: number) => void;
+export default function OptimizationForm({ tripId, view, selection }: {
+  tripId: string; view: PlansView; selection?: RecommendationSelection;
 }) {
   const qc = useQueryClient();
   const selectionBase = view.setup.recommendation_plan;
@@ -95,19 +96,27 @@ export default function OptimizationForm({ tripId, view, selection, onSelectionS
       .map((p) => ({ id: p.id, name: p.name, duration_min: p.duration_min ?? undefined }));
   const nameOf = (id: string) => names[id] ?? points.find((p) => p.id === id)?.name ?? id;
 
-  const generate = useMutation({
-    mutationFn: (body: OptimizationInput) => selection
-      ? api.post<PlansView>(`/trips/${tripId}/itineraries/from-recommendations`, {
-        configuration: body, recommendation_run_id: selection.runId, base_plan_id: basePlanId,
-        selected_poi_ids: selection.places.map((p) => p.id),
-      })
-      : api.post<PlansView>(`/trips/${tripId}/itineraries/generate`, body),
-    onSuccess: (result) => {
-      qc.setQueryData(["plans", tripId], result);
-      if (selection) onSelectionSaved?.(result.plans[0].id);
-    },
-    onError: () => { void qc.invalidateQueries({ queryKey: ["plans", tripId] }); },
-  });
+  const taskState = useTripTasks(tripId);
+  const generate = taskState.tasks.get("generate-plan");
+  const run = (body: OptimizationInput) => taskState.start(
+    "generate-plan", view.plans.length ? "alternativePlan" : "initialPlan", "plan", async (isCurrent) => {
+      try {
+        const result = selection
+          ? await api.post<PlansView>(`/trips/${tripId}/itineraries/from-recommendations`, {
+            configuration: body, recommendation_run_id: selection.runId, base_plan_id: basePlanId,
+            selected_poi_ids: selection.places.map((p) => p.id),
+          })
+          : await api.post<PlansView>(`/trips/${tripId}/itineraries/generate`, body);
+        if (!isCurrent()) return;
+        await qc.cancelQueries({ queryKey: ["plans", tripId] });
+        if (!isCurrent()) return;
+        qc.setQueryData(["plans", tripId], result);
+        return { tab: "plan", id: result.plans[0].stats.optimization_run_id, selectionRunId: selection?.runId };
+      } catch (error) {
+        if (isCurrent()) void qc.invalidateQueries({ queryKey: ["plans", tripId] });
+        throw error;
+      }
+    });
 
   const rows = useMemo(() => daily.map((d, i) => (sameAll && i ? { ...daily[0], date: d.date } : d)), [daily, sameAll]);
   const problems = rows.flatMap((r) => [
@@ -128,7 +137,7 @@ export default function OptimizationForm({ tripId, view, selection, onSelectionS
 
   const submit = () => {
     if (problems.length) return;
-    generate.mutate({
+    run({
       transport_mode: selection ? prior?.transport_mode ?? "drive" : "drive",
       gap_policy: prior?.gap_policy,
       max_leg_minutes: prior?.max_leg_minutes, max_total_walk_minutes: prior?.max_total_walk_minutes,
@@ -158,7 +167,7 @@ export default function OptimizationForm({ tripId, view, selection, onSelectionS
               const lock = locks.find((l) => l.poi_id === p.id);
               return <label className="row" key={p.id} style={{ justifyContent: "space-between", gap: 8 }}>
                 <span>{p.name}</span>
-                <select value={lock?.date ?? selectedDates[p.id]} disabled={!!lock || generate.isPending}
+                <select value={lock?.date ?? selectedDates[p.id]} disabled={!!lock || generate?.pending}
                   onChange={(e) => setSelectedDates({ ...selectedDates, [p.id]: e.target.value })}>
                   <option value="">{t("Choose a day")}</option>
                   {dates.map((date) => <option value={date} key={date}>{fmtDate(date)}</option>)}
@@ -262,11 +271,11 @@ export default function OptimizationForm({ tripId, view, selection, onSelectionS
 
       {!view.setup.planning_data_configured && <div className="banner amber" role="status">{t("Verified operating and route data are not configured. Recommendations stay available; an itinerary cannot be verified yet.")}</div>}
         {problems.length > 0 && <div className="pf-todo small">{problems.map((p) => <div key={p}>• {p}</div>)}</div>}
-      <button className="btn blue pf-build" disabled={generate.isPending || !view.setup.planning_data_configured || problems.length > 0}>
-        {generate.isPending ? <><Loader size={17} className="spin" /> {t("Checking and optimizing…")}</>
+      <button className="btn blue pf-build" disabled={generate?.pending || !view.setup.planning_data_configured || problems.length > 0}>
+        {generate?.pending ? <><Loader size={17} className="spin" /> {t("Checking and optimizing…")}</>
           : <><Sparkles size={17} /> {selection ? t("Build around selected places") : view.plans.length ? t("Rebuild itinerary") : t("Build itinerary")}</>}
       </button>
-      <ErrorBox error={generate.error ? message(generate.error) : null} />
+      <ErrorBox error={generate?.error ? message(generate.error) : null} />
 
       <LocationPicker tripId={tripId} open={picker !== null} title={`${picker === "to" ? t("Where do you finish?") : t("Where do you start?")} · ${dayScope}`}
         onClose={() => setPicker(null)} onPick={(p) => set(picker === "to" ? { to: p } : { from: p })} />

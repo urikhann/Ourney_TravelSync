@@ -27,6 +27,7 @@ import Plan from "./pages/Plan";
 import Tastes from "./pages/Tastes";
 import Chat from "./pages/Chat";
 import Profile from "./pages/Profile";
+import TripTaskNotifications from "./components/TripTaskNotifications";
 
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
@@ -54,6 +55,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/trips/:id/chat" element={guard(<Chat />)} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          <TripTaskNotifications />
         </div>
         </LangProvider>
       </BrowserRouter>

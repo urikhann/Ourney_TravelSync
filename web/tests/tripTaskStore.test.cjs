@@ -1,0 +1,88 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const ts = require('typescript');
+
+const source = fs.readFileSync(path.join(__dirname, '../src/tripTaskStore.ts'), 'utf8');
+const exportsObject = {};
+new Function('exports', ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText)(exportsObject);
+const { createTripTaskStore, TaskFailure } = exportsObject;
+
+test('pending work survives a subscriber leaving and only its own scope sees the completion', async () => {
+  const store = createTripTaskStore();
+  const scope = 'user1/trip1';
+  let finish;
+  let calls = 0;
+  const request = {
+    key: 'recommendations', kind: 'recommendations', tab: 'places', isCurrent: () => true,
+    run: () => { calls++; return new Promise(resolve => { finish = resolve; }); },
+  };
+  const unsubscribe = store.subscribe(() => {});
+  const pending = store.start(scope, request);
+  assert.equal(store.read(scope).tasks.get(request.key).pending, true);
+  unsubscribe();
+  await store.start(scope, request);
+  assert.equal(calls, 1);
+  const result = { tab: 'places', id: 17 };
+  finish(result);
+  await pending;
+  assert.equal(store.read(scope).tasks.size, 0);
+  assert.deepEqual(store.read(scope).unread, [result]);
+  assert.equal(store.read('user1/trip2').notices.length, 0);
+  assert.equal(store.read('user2/trip1').notices.length, 0);
+
+  store.markViewed(scope, [{ tab: 'plan', id: 17 }, { tab: 'places', id: 16 }]);
+  assert.deepEqual(store.read(scope).unread, [result]);
+  store.markViewed(scope, [result]);
+  assert.deepEqual(store.read(scope).unread, []);
+  store.dismiss(scope, store.read(scope).notices[0].id);
+  await store.start(scope, { ...request, run: async () => result });
+  assert.equal(store.read(scope).notices.length, 0);
+});
+
+test('failures offer a scoped retry and never mark a result unread', async () => {
+  const store = createTripTaskStore();
+  const scope = 'user/trip';
+  let current = true;
+  let attempts = 0;
+  const error = new Error('timeout');
+  await store.start(scope, {
+    key: 'generate', kind: 'alternativePlan', tab: 'plan', isCurrent: () => current,
+    run: async () => { attempts++; throw error; },
+  });
+  const notice = store.read(scope).notices[0];
+  assert.equal(notice.error, error);
+  assert.deepEqual(store.read(scope).unread, []);
+  current = false;
+  notice.retry();
+  assert.equal(attempts, 1);
+  current = true;
+  notice.retry();
+  assert.equal(store.read(scope).tasks.get('generate').pending, true);
+  assert.equal(store.read(scope).notices.length, 0);
+  await Promise.resolve();
+  assert.equal(attempts, 2);
+  assert.equal(store.read(scope).notices.length, 1);
+});
+
+test('one-use actions return an editable retry draft and expired sessions ignore in-flight results', async () => {
+  const store = createTripTaskStore();
+  const scope = 'user/trip';
+  let current = true;
+  const request = { key: 'agent', kind: 'agent', tab: 'chat', isCurrent: () => current };
+  await store.start(scope, {
+    ...request, run: async () => { throw new TaskFailure(undefined, '@TravelSync please replan'); },
+  });
+  const notice = store.read(scope).notices[0];
+  assert.equal(notice.draft, '@TravelSync please replan');
+  assert.equal(notice.retry, undefined);
+  const pending = store.start(scope, {
+    ...request, run: async () => { current = false; return { tab: 'chat', id: 4 }; },
+  });
+  await pending;
+  assert.equal(store.read(scope).notices.length, 0);
+  assert.deepEqual(store.read(scope).unread, []);
+});

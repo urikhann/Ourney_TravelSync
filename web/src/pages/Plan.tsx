@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, CircleCheck, Clock, Lock, LockOpen, Map, ThumbsUp } from "lucide-react";
@@ -14,6 +14,7 @@ import PlanningInfo from "../components/PlanningInfo";
 import WaitingPeriod from "../components/WaitingPeriod";
 import DayRouteOverview from "../components/DayRouteOverview";
 import { t } from "../i18n";
+import { useTripTasks, useViewedTaskResults } from "../tripTasks";
 
 const mealLabel = (it: PlanItem, date: string, policy?: DailyComposition | null) => {
   if (isBreakfastVisit(it, date, policy)) return t("Breakfast") + " · ";
@@ -28,7 +29,8 @@ export default function Plan() {
   const { id = "" } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const selection = location.state as RecommendationSelection | null;
+  const state = location.state as (RecommendationSelection & { taskPlan?: number }) | null;
+  const selection = state?.places ? state : null;
   const qc = useQueryClient();
   const [tab, setTab] = useState<number | null>(null);
   const [day, setDay] = useState(0);
@@ -50,17 +52,26 @@ export default function Plan() {
   });
 
   const v = q.data;
+  const { unread } = useTripTasks(id);
+  const planResults = unread.filter(result => result.tab === "plan");
+  const latest = planResults[planResults.length - 1];
+  const result = v?.plans.find(plan => plan.stats.optimization_run_id === (state?.taskPlan ?? latest?.id));
+  useEffect(() => {
+    if (!result) return;
+    setTab(result.id);
+    setDay(0);
+    if (state?.taskPlan || (selection && selection.runId === latest?.selectionRunId)) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [result?.id, state?.taskPlan, selection, latest?.selectionRunId, navigate, location.pathname]);
+  useViewedTaskResults(id, "plan", new Set(v?.plans.map(plan => plan.stats.optimization_run_id)));
   if (q.isLoading) return <><TopBar title={t("Choose a plan")} back={`/trips/${id}`} /><Loading /><TabBar tripId={id} /></>;
 
   if (!v) return <><TopBar title={t("Itinerary")} back={`/trips/${id}`} /><main className="content"><ErrorBox error={message(q.error)} /></main><TabBar tripId={id} /></>;
   const latestError = v.latest_optimization?.error_code;
   const failure = latestError ? message(new ApiError(409, latestError)) : null;
   const selectionForm = selection && (
-    <OptimizationForm tripId={id} view={v} selection={selection} onSelectionSaved={(planId) => {
-      setTab(planId);
-      setDay(0);
-      navigate(location.pathname, { replace: true, state: null });
-    }} />
+    <OptimizationForm tripId={id} view={v} selection={selection} />
   );
   /* Hidden on the timeline to reduce clutter; retain eligibility diagnostics.
   const excluded = v.latest_optimization?.eligibility.filter(p => !p.schedule_eligible) ?? [];
