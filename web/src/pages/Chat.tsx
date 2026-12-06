@@ -4,11 +4,11 @@
 // message is sent as "@TravelSync …". Backspace on an empty box turns it off again.
 // The screen polls every few seconds; the backend keeps the history (GET/POST /trips/{id}/chat).
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AtSign, Check, CloudRain, Footprints, Lightbulb, SendHorizontal, Sparkles, AlertTriangle, X } from "lucide-react";
-import { api, message } from "../api";
+import { api, ApiError, message } from "../api";
 import { useMe } from "../auth";
 import type { AgentProposal, ChatMessage, ChatPage, Place, ProposalStatus, Trip } from "../types";
 import { ErrorBox, Loading } from "../ui";
@@ -18,6 +18,8 @@ import PlaceSheet from "../components/PlaceSheet";
 import ProposalDetails from "../components/ProposalDetails";
 import { Avatar } from "../components/Avatar";
 import { lang, locale, systemText, t as tr } from "../i18n";
+import { TaskFailure } from "../tripTaskStore";
+import { useTripTasks, useViewedTaskResults } from "../tripTasks";
 import "./chat.css";
 
 const AGENT = "TravelSync";
@@ -28,10 +30,96 @@ const QUICK = [
   { Icon: Lightbulb, label: "Why this plan?", text: "Why were these places picked for our group?" },
 ];
 const time = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+type AgentInput = { text: string; trigger: "MENTION" | "QUICK_ACTION"; reply_to?: number };
+type ChatResponse = { messages: ChatMessage[] };
+const chatKey = (tripId: string) => ["chat", tripId];
+const chatPath = (tripId: string) => `/trips/${tripId}/chat`;
+const normalizeMention = (text: string) => text.trim().replace(MENTION, `@${AGENT}$2`);
+
+function originalRequest(messages: readonly ChatMessage[], replyTo: number | null | undefined) {
+  // Follow the conversation back past date selections and one-use confirmations.
+  let source = messages.find(m => m.id === replyTo);
+  let request: string | undefined;
+  while (source) {
+    if (source.kind === "user") request = source.text;
+    const parentId = source.reply_to;
+    if (parentId == null || parentId >= source.id) break;
+    source = messages.find(m => m.id === parentId);
+  }
+  return request;
+}
+
+async function updateChat(qc: QueryClient, tripId: string, messages: ChatMessage[], isCurrent: () => boolean) {
+  if (!isCurrent()) return;
+  await qc.cancelQueries({ queryKey: chatKey(tripId) });
+  if (!isCurrent()) return;
+  if (messages.length) {
+    qc.setQueryData<ChatPage>(chatKey(tripId), old => {
+      const merged = new Map((old?.messages ?? []).map(m => [m.id, m]));
+      messages.forEach(m => merged.set(m.id, m));
+      return { agent_name: old?.agent_name ?? AGENT, messages: [...merged.values()].sort((a, b) => a.id - b.id).slice(-200) };
+    });
+  }
+  void qc.invalidateQueries({ queryKey: chatKey(tripId) });
+}
+
+function useAgentTask(tripId: string) {
+  const qc = useQueryClient();
+  const tasks = useTripTasks(tripId);
+  const me = useMe().data?.id;
+  const task = tasks.tasks.get("agent");
+  return {
+    pending: !!task?.pending,
+    run(input: AgentInput, notify = true) {
+      if (qc.isMutating({ mutationKey: ["chat-send", tripId] })) return;
+      const messages = qc.getQueryData<ChatPage>(chatKey(tripId))?.messages ?? [];
+      const draft = originalRequest(messages, input.reply_to);
+      let after = messages[messages.length - 1]?.id ?? 0;
+      let checkSaved = false;
+      tasks.start("agent", "agent", "chat", async (isCurrent) => {
+        let replies: ChatMessage[] = [];
+        try {
+          if (checkSaved) {
+            const latest = await api.get<ChatPage>(`${chatPath(tripId)}?after=${after}`);
+            if (!isCurrent()) return;
+            const saved = latest.messages.find(m => m.kind === "user" && m.author?.id === me &&
+              m.text === normalizeMention(input.text) && m.reply_to === (input.reply_to ?? null));
+            if (saved) {
+              replies = latest.messages.filter(m => m.id === saved.id || m.reply_to === saved.id);
+              if (!replies.some(m => m.kind === "agent")) {
+                throw new TaskFailure(() => tr("Your request was saved. Retry to check for its reply."));
+              }
+            }
+          }
+          if (!replies.length) {
+            const response = await api.post<ChatResponse>(chatPath(tripId), { ...input, language: lang() });
+            replies = response.messages;
+          }
+        } catch (error) {
+          if (!(error instanceof ApiError) || !error.status || error.status >= 500) checkSaved = true;
+          await updateChat(qc, tripId, replies, isCurrent);
+          throw error;
+        }
+        await updateChat(qc, tripId, replies, isCurrent);
+        if (!isCurrent()) return;
+        const reply = replies.find(m => m.kind === "agent");
+        if (reply?.agent?.state === "FAILED" || reply?.agent?.state === "CANCELLED") {
+          after = Math.max(after, ...replies.map(m => m.id));
+          checkSaved = false;
+          throw new TaskFailure(() => agentText(reply), draft);
+        }
+        if (reply && notify) return { tab: "chat", id: reply.id };
+      });
+    },
+  };
+}
 
 export default function Chat() {
   const { id = "" } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const qc = useQueryClient();
+  const agent = useAgentTask(id);
   const activeSends = useIsMutating({ mutationKey: ["chat-send", id] });
   const trip = useQuery({ queryKey: ["trip", id], queryFn: () => api.get<Trip>(`/trips/${id}`) });
   const chat = useQuery({
@@ -47,26 +135,33 @@ export default function Chat() {
 
   const send = useMutation({
     mutationKey: ["chat-send", id],
-    mutationFn: (b: { text: string; trigger: "MESSAGE" | "MENTION" | "QUICK_ACTION"; reply_to?: number }) =>
-      api.post<{ messages: ChatMessage[] }>(`/trips/${id}/chat`, { ...b, language: lang() }),
-    onMutate: (b) => {
-      if (b.trigger === "MESSAGE") return;
-      const messages = qc.getQueryData<ChatPage>(["chat", id])?.messages ?? [];
-      setPending({ text: b.text.trim().replace(MENTION, `@${AGENT}$2`), afterId: messages[messages.length - 1]?.id ?? 0 });
-    },
+    mutationFn: (body: string) => api.post<ChatResponse>(chatPath(id), { text: body, language: lang() }),
     onSettled: async () => {
       try {
         await qc.invalidateQueries({ queryKey: ["chat", id] });
       } finally {
-        setPending(null);
         submitting.current = false;
       }
     },
   });
-  const busy = send.isPending || activeSends > 0;
+  const busy = send.isPending || activeSends > 0 || agent.pending;
 
   const msgs = chat.data?.messages ?? [];
+  useViewedTaskResults(id, "chat", new Set(chat.isError ? [] : msgs.map(m => m.id)));
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, pending]);
+  useEffect(() => { if (!agent.pending) setPending(null); }, [agent.pending]);
+  const taskState = location.state as { taskDraft?: string; taskMessage?: number } | null;
+  useEffect(() => {
+    if (taskState?.taskDraft) {
+      setText(taskState.taskDraft.replace(MENTION, ""));
+      setAskAI(true);
+      navigate(location.pathname, { replace: true, state: null });
+      inputRef.current?.focus();
+    } else if (taskState?.taskMessage && chat.data) {
+      document.getElementById(`chat-message-${taskState.taskMessage}`)?.scrollIntoView({ block: "center" });
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [taskState, chat.data, navigate, location.pathname]);
 
   const me = useMe().data?.id ?? trip.data?.members.find((m) => m.is_me)?.user_id;
   // Polling can receive the saved question while the agent is still replying.
@@ -74,6 +169,11 @@ export default function Chat() {
     m.id > pending.afterId && m.kind === "user" && m.author?.id === me && m.text === pending.text);
   const colorIndex = useMemo(() => Object.fromEntries((trip.data?.members ?? []).map((m, i) => [m.user_id, i])), [trip.data]);
 
+  const sendAgent = (input: AgentInput) => {
+    if (busy || submitting.current) return;
+    setPending({ text: normalizeMention(input.text), afterId: msgs[msgs.length - 1]?.id ?? 0 });
+    agent.run(input);
+  };
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     const t = text.trim();
@@ -82,28 +182,24 @@ export default function Chat() {
     const body = askAI ? `@${AGENT} ${t}` : t;
     const draft = { text, askAI };
     const afterId = msgs[msgs.length - 1]?.id ?? 0;
-    submitting.current = true;
     setText("");
     setAskAI(false);
-    send.mutate({ text: body, trigger: toAI ? "MENTION" : "MESSAGE" }, { onError: () => {
+    if (toAI) {
+      sendAgent({ text: body, trigger: "MENTION" });
+      return;
+    }
+    submitting.current = true;
+    send.mutate(body, { onError: () => {
       // A lost response can follow a successful save. Restore only an unsaved
       // draft, after onSettled has refreshed chat, rather than inviting a resend.
-      const savedText = body.replace(MENTION, `@${AGENT}$2`);
       const saved = qc.getQueryData<ChatPage>(["chat", id])?.messages.some(m =>
-        m.id > afterId && m.kind === "user" && m.author?.id === me && m.text === savedText);
+        m.id > afterId && m.kind === "user" && m.author?.id === me && m.text === body);
       if (!saved) { setText(draft.text); setAskAI(draft.askAI); }
     } });
   };
-  const ask = (q: string) => {
-    if (busy || submitting.current) return;
-    submitting.current = true;
-    send.mutate({ text: `@${AGENT} ${tr(q)}`, trigger: "QUICK_ACTION" });
-  };
-  const chooseDate = (questionId: number, date: string) => {
-    if (busy || submitting.current) return;
-    submitting.current = true;
-    send.mutate({ text: `@${AGENT} ${date}`, trigger: "QUICK_ACTION", reply_to: questionId });
-  };
+  const ask = (q: string) => sendAgent({ text: `@${AGENT} ${tr(q)}`, trigger: "QUICK_ACTION" });
+  const chooseDate = (questionId: number, date: string) =>
+    sendAgent({ text: `@${AGENT} ${date}`, trigger: "QUICK_ACTION", reply_to: questionId });
   const mention = () => { setAskAI((on) => !on); inputRef.current?.focus(); };
   const type = (v: string) => {
     const m = v.match(MENTION);
@@ -214,7 +310,7 @@ function AgentBubble({ m, tripId, busy, chooseDate }: {
     typeof proposal.date === "string" && Array.isArray(proposal.remove_item_ids) && Array.isArray(proposal.add)
     ? proposal : null;
   return (
-    <div className="msg agent">
+    <div id={`chat-message-${m.id}`} className="msg agent">
       <span className="msg-av"><span className="agent-av"><Sparkles size={15} /></span></span>
       <div className="msg-col">
         <div className="msg-name">{AGENT} <span className="ai-tag">AI</span></div>
@@ -263,28 +359,18 @@ function agentText(m: ChatMessage): string {
 }
 
 function ConfirmationCard({ m, tripId }: { m: ChatMessage; tripId: string }) {
-  const qc = useQueryClient();
   const activeSends = useIsMutating({ mutationKey: ["chat-send", tripId] });
   const me = useMe();
-  const confirm = useMutation({
-    mutationKey: ["chat-send", tripId],
-    mutationFn: (yes: boolean) => api.post(`/trips/${tripId}/chat`, { text: `@TravelSync ${tr(yes ? "Yes" : "No")}`, reply_to: m.id, language: lang() }),
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ["plans", tripId] });
-      return qc.invalidateQueries({ queryKey: ["chat", tripId] });
-    },
-  });
+  const agent = useAgentTask(tripId);
   if (me.data?.id !== m.agent?.pending_action?.authorized_user_id) return null;
-  const respond = (yes: boolean) => {
-    if (qc.isMutating({ mutationKey: ["chat-send", tripId] })) return;
-    confirm.mutate(yes);
-  };
+  const respond = (yes: boolean) => agent.run({
+    text: `@TravelSync ${tr(yes ? "Yes" : "No")}`, trigger: "MENTION", reply_to: m.id,
+  }, yes);
   return <div className="proposal-actions">
-    <button className="btn sm" disabled={confirm.isPending || activeSends > 0} onClick={() => respond(true)}>{tr(
+    <button className="btn sm" disabled={agent.pending || activeSends > 0} onClick={() => respond(true)}>{tr(
       m.agent?.action_type === "set_place_lock" ? "Confirm lock change" :
       m.agent?.action_type === "set_visit_duration" ? "Confirm duration change" : "Confirm search or replanning")}</button>
-    <button className="btn ghost sm" disabled={confirm.isPending || activeSends > 0} onClick={() => respond(false)}>{tr("Cancel")}</button>
-    {confirm.error && <span className="tiny proposal-error">{message(confirm.error)}</span>}
+    <button className="btn ghost sm" disabled={agent.pending || activeSends > 0} onClick={() => respond(false)}>{tr("Cancel")}</button>
   </div>;
 }
 
@@ -311,12 +397,30 @@ function ProposalCard({ m, proposal: p, tripId }: { m: ChatMessage; proposal: Ag
   const v = a.votes;
   const status: ProposalStatus = a.proposal_status ?? "STALE";
   const qc = useQueryClient();
-  const vote = useMutation({
-    mutationFn: (approve: boolean) => api.post(`/trips/${tripId}/chat/${m.id}/vote`, { approve }),
-    onSettled: () => {  // the deciding vote can rebuild the plan, so refresh both screens
-      qc.invalidateQueries({ queryKey: ["chat", tripId] });
-      qc.invalidateQueries({ queryKey: ["plans", tripId] });
-    },
+  const tasks = useTripTasks(tripId);
+  const key = `proposal-${m.id}`;
+  const vote = tasks.tasks.get(key);
+  const cast = (approve: boolean) => tasks.start(key, "approval", "chat", async (isCurrent) => {
+    let response: ChatResponse | undefined;
+    const draft = originalRequest(qc.getQueryData<ChatPage>(chatKey(tripId))?.messages ?? [], m.reply_to);
+    try {
+      response = await api.post<ChatResponse>(`${chatPath(tripId)}/${m.id}/vote`, { approve });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "proposal_closed" && draft) {
+        throw new TaskFailure(() => message(error), draft);
+      }
+      throw error;
+    } finally {
+      await updateChat(qc, tripId, response?.messages ?? [], isCurrent);
+      if (isCurrent()) void qc.invalidateQueries({ queryKey: ["plans", tripId] });
+    }
+    const proposal = response.messages.find(msg => msg.id === m.id)?.agent;
+    const note = response.messages.find(msg => msg.agent?.event === "proposal_result");
+    if (proposal?.proposal_status === "FAILED" || proposal?.proposal_status === "STALE") {
+      throw new TaskFailure(note ? () => agentText(note) : undefined, draft);
+    }
+    const runId = proposal?.result?.plan_run_id;
+    if (proposal?.proposal_status === "APPLIED" && runId != null) return { tab: "plan", id: runId };
   });
   const removed = a.removed ?? [];
   const scopeLabels: Record<string, string> = { replace_poi: "Replace an activity", remove_poi: "Remove an activity", add_poi: "Add an activity",
@@ -344,13 +448,13 @@ function ProposalCard({ m, proposal: p, tripId }: { m: ChatMessage; proposal: Ag
       {status === "PENDING" ? (
         <>
           <div className="proposal-actions">
-            <button className={"btn sm" + (v?.mine === true ? " green" : "")} disabled={vote.isPending}
-              aria-pressed={v?.mine === true} onClick={() => vote.mutate(true)}><Check size={15} /> {tr("Approve")}</button>
-            <button className={"btn ghost sm" + (v?.mine === false ? " picked" : "")} disabled={vote.isPending}
-              aria-pressed={v?.mine === false} onClick={() => vote.mutate(false)}><X size={15} /> {tr("Reject")}</button>
+            <button className={"btn sm" + (v?.mine === true ? " green" : "")} disabled={vote?.pending}
+              aria-pressed={v?.mine === true} onClick={() => cast(true)}><Check size={15} /> {tr("Approve")}</button>
+            <button className={"btn ghost sm" + (v?.mine === false ? " picked" : "")} disabled={vote?.pending}
+              aria-pressed={v?.mine === false} onClick={() => cast(false)}><X size={15} /> {tr("Reject")}</button>
           </div>
           <div className="tiny muted">
-            {vote.isPending ? tr("Saving your vote and checking the approved schedule…")
+            {vote?.pending ? tr("Saving your vote and checking the approved schedule…")
               : v ? tr("{a} approve · {r} reject · {need} of {n} approvals needed", { a: v.approve, r: v.reject, need: v.needed, n: v.members })
               + (v.mine === null ? "" : " · " + (v.mine ? tr("you approved") : tr("you rejected"))) : ""}
           </div>
@@ -362,7 +466,9 @@ function ProposalCard({ m, proposal: p, tripId }: { m: ChatMessage; proposal: Ag
           {v && status !== "STALE" && <span className="muted"> ({tr("{a} approve · {r} reject", { a: v.approve, r: v.reject })})</span>}
         </div>
       )}
-      {vote.error && <div className="tiny proposal-error">{message(vote.error)}</div>}
+      {!!vote?.error && <div className="tiny proposal-error">
+        {vote.error instanceof TaskFailure ? vote.error.detail?.() : message(vote.error)}
+      </div>}
     </div>
   );
 }

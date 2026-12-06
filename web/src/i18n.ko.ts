@@ -1,6 +1,28 @@
 // Korean for every English UI text. Key = the exact English text used in t("…"); {name} placeholders stay as they are.
 // A text missing here simply shows in English, so new screens never break.
 export const KO: Record<string, string> = {
+  "{date} - Closed": "{date} - 휴무",
+  "{place} is closed on {date}.": "{place}은(는) {date}에 휴무예요.",
+  "Group recommendations are ready.": "그룹 추천 장소가 준비됐어요.",
+  "Your itinerary is ready.": "여행 일정이 준비됐어요.",
+  "An alternative itinerary is ready.": "대안 일정이 준비됐어요.",
+  "TravelSync has replied.": "TravelSync가 답변했어요.",
+  "The updated itinerary is ready.": "변경된 일정이 준비됐어요.",
+  "Could not generate group recommendations.": "그룹 추천 장소를 생성하지 못했어요.",
+  "Could not generate your itinerary.": "여행 일정을 생성하지 못했어요.",
+  "Could not generate an alternative itinerary.": "대안 일정을 생성하지 못했어요.",
+  "TravelSync could not complete your request.": "TravelSync가 요청을 완료하지 못했어요.",
+  "Could not apply the itinerary change.": "일정 변경을 적용하지 못했어요.",
+  "Your request was saved. Retry to check for its reply.": "요청이 저장됐어요. 다시 시도하면 답변을 확인할 수 있어요.",
+  "Task in progress": "작업 중",
+  "New results": "새 결과",
+  "Trip task notification": "여행 작업 알림",
+  "Open Places": "장소 보기",
+  "Open itinerary": "일정 보기",
+  "View in chat": "채팅에서 보기",
+  "Retry task": "다시 시도",
+  "Retry in chat": "채팅에서 다시 시도",
+  "Dismiss notification": "알림 닫기",
   "Visit duration not applicable": "방문 시간 미적용",
   "A visit-duration override refers to an unavailable or excluded place. Choose a tourist visit from this trip's catalogue.": "방문 시간 지정 대상이 없거나 제외된 장소예요. 이 여행의 관광 방문 장소를 다시 선택해 주세요.",
   "Lodging is excluded from tourist visits. Refresh the recommendations and generate a new plan.": "숙박시설은 관광 방문 후보에서 제외됩니다. 추천을 새로 받고 일정을 생성해 주세요.",
@@ -151,8 +173,6 @@ export const KO: Record<string, string> = {
   "Dates": "날짜", "Every trip day works for everyone": "모든 날짜에 모두 가능해요", "Not free: {list}": "안 되는 날: {list}",
   "Preferences": "취향", "Waiting for {names}": "{names}님 기다리는 중", "Everyone has answered": "모두 답했어요", "Nudge": "재촉하기",
   "Who's free?": "누가 시간이 될까요?", "tap a day to edit yours": "날짜를 눌러 내 일정 수정", "{n} free": "{n}명 가능", ", including you": ", 나 포함",
-  "Bar = how many friends are free (darker = more) · ✓ = you. Confirm each trip date for the agreed daily planning window.":
-    "막대 = 가능한 친구 수 (진할수록 많음) · ✓ = 나. 합의한 하루 일정 시간대에 참여할 수 있는지 여행 날짜마다 확인해 주세요.",
   "Fill in my preferences": "내 취향 입력하기", "Finding group recommendations…": "그룹 추천 찾는 중…", "Recommend and plan": "추천받고 일정 짜기",
 
   // ---- trip settings (issue #18) ----
@@ -226,8 +246,7 @@ export const KO: Record<string, string> = {
   "This older plan did not enforce opening hours. Rebuild it to apply the current rules.": "이전 일정은 영업시간을 반영하지 않았어요. 다시 만들면 현재 규칙이 적용돼요.",
   "Weather and accessibility are not checked.": "날씨와 접근성은 확인하지 않아요.",
   "Group inputs changed. This saved itinerary belongs to an earlier snapshot; rebuild it before approval.": "그룹 정보가 바뀌었어요. 이 일정은 예전 기준이니 승인 전에 다시 만들어 주세요.",
-  "Change planning conditions": "일정 조건 바꾸기", "Schedule checked against saved routes, available hours and estimated visit durations": "저장된 경로, 영업시간, 예상 방문 시간으로 확인한 일정",
-  "Best result proved for the configured objectives": "설정한 목표에서 최적인 결과", "A better plan may exist": "더 좋은 일정이 있을 수 있어요",
+  "Change planning conditions": "일정 조건 바꾸기",
   "PLAN {x}": "일정 {x}", "CHOSEN": "선택됨", "1 vote": "1표", "{n} votes": "{n}표",
   "{name} is a public holiday. Confirm holiday hours where information is missing.": "{name}은(는) 공휴일이에요. 정보가 없는 곳은 공휴일 영업시간을 확인하세요.",
   "{m} meals · {c} cafés · {a} activities across {k} categories": "식사 {m} · 카페 {c} · 활동 {a} ({k}개 분야)",

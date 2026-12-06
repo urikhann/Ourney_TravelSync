@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, CircleCheck, Clock, Lock, LockOpen, Map, ThumbsUp } from "lucide-react";
+import { CalendarDays, CircleCheck, Clock, Flag, Lock, LockOpen, Map, MapPin, ThumbsUp } from "lucide-react";
 import { api, ApiError, message } from "../api";
 import type { DailyComposition, PlanItem, PlansView, RecommendationSelection } from "../types";
 import { isBreakfastVisit } from "../planLabels";
@@ -14,6 +14,7 @@ import PlanningInfo from "../components/PlanningInfo";
 import WaitingPeriod from "../components/WaitingPeriod";
 import DayRouteOverview from "../components/DayRouteOverview";
 import { t } from "../i18n";
+import { useTripTasks, useViewedTaskResults } from "../tripTasks";
 
 const mealLabel = (it: PlanItem, date: string, policy?: DailyComposition | null) => {
   if (isBreakfastVisit(it, date, policy)) return t("Breakfast") + " · ";
@@ -28,7 +29,8 @@ export default function Plan() {
   const { id = "" } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const selection = location.state as RecommendationSelection | null;
+  const state = location.state as (RecommendationSelection & { taskPlan?: number }) | null;
+  const selection = state?.places ? state : null;
   const qc = useQueryClient();
   const [tab, setTab] = useState<number | null>(null);
   const [day, setDay] = useState(0);
@@ -50,17 +52,26 @@ export default function Plan() {
   });
 
   const v = q.data;
+  const { unread } = useTripTasks(id);
+  const planResults = unread.filter(result => result.tab === "plan");
+  const latest = planResults[planResults.length - 1];
+  const result = v?.plans.find(plan => plan.stats.optimization_run_id === (state?.taskPlan ?? latest?.id));
+  useEffect(() => {
+    if (!result) return;
+    setTab(result.id);
+    setDay(0);
+    if (state?.taskPlan || (selection && selection.runId === latest?.selectionRunId)) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [result?.id, state?.taskPlan, selection, latest?.selectionRunId, navigate, location.pathname]);
+  useViewedTaskResults(id, "plan", new Set(v?.plans.map(plan => plan.stats.optimization_run_id)));
   if (q.isLoading) return <><TopBar title={t("Choose a plan")} back={`/trips/${id}`} /><Loading /><TabBar tripId={id} /></>;
 
   if (!v) return <><TopBar title={t("Itinerary")} back={`/trips/${id}`} /><main className="content"><ErrorBox error={message(q.error)} /></main><TabBar tripId={id} /></>;
   const latestError = v.latest_optimization?.error_code;
   const failure = latestError ? message(new ApiError(409, latestError)) : null;
   const selectionForm = selection && (
-    <OptimizationForm tripId={id} view={v} selection={selection} onSelectionSaved={(planId) => {
-      setTab(planId);
-      setDay(0);
-      navigate(location.pathname, { replace: true, state: null });
-    }} />
+    <OptimizationForm tripId={id} view={v} selection={selection} />
   );
   /* Hidden on the timeline to reduce clutter; retain eligibility diagnostics.
   const excluded = v.latest_optimization?.eligibility.filter(p => !p.schedule_eligible) ?? [];
@@ -108,7 +119,6 @@ export default function Plan() {
         {selected.stale && <div className="banner amber">{t("Group inputs changed. This saved itinerary belongs to an earlier snapshot; rebuild it before approval.")}</div>}
         {selectionForm ?? <details className="pf-more" style={{ marginBottom: 12 }}><summary>{t("Change planning conditions")}</summary><OptimizationForm key={JSON.stringify(v.setup.configuration?.locked_items)} tripId={id} view={v} /></details>}
         {/* {exclusions} */}
-        <p className="muted small">{t("Schedule checked against saved routes, available hours and estimated visit durations")} · {t(selected.stats.solver_status === "OPTIMAL" ? "Best result proved for the configured objectives" : "A better plan may exist")}.</p>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
           {v.plans.map((p) => {
             const on = p.id === selected.id;
@@ -149,7 +159,10 @@ export default function Plan() {
         <div className="tl">
           {v.setup.is_owner && <p className="muted small">{t("Tap the dot beside a place to lock or unlock it.")}</p>}
           <ErrorBox error={placeLock.error ? message(placeLock.error) : null} />
-          <p className="muted small">{t("Leave {place} at {time}", { place: d.start_label, time: d.start })}</p>
+          <p className="row muted small tl-endpoint">
+            <Flag size={15} aria-hidden="true" />
+            <span>{t("Leave {place} at {time}", { place: d.start_label, time: d.start })}</span>
+          </p>
           {d.items.map((it, index) => {
             const moved = !!it.moved_from;
             const col = moved ? "#E0A21B" : "var(--blue)";
@@ -208,7 +221,10 @@ export default function Plan() {
               </div>
             );
           })}
-          <p className="muted small">{t("Return: {n} min to {place} · arrive {time}", { n: d.return_travel_minutes, place: d.end_label, time: d.end_arrival })}</p>
+          <p className="row muted small tl-endpoint">
+            <MapPin size={15} aria-hidden="true" />
+            <span>{t("Return: {n} min to {place} · arrive {time}", { n: d.return_travel_minutes, place: d.end_label, time: d.end_arrival })}</span>
+          </p>
           {d.items.length === 0 && <p className="muted small">{t("Nothing fits this day — try rebuilding the plans.")}</p>}
         </div>
 

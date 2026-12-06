@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Info, Plus, SlidersHorizontal, Sparkles } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Check, Info, Loader, Plus, SlidersHorizontal, Sparkles } from "lucide-react";
 import { ApiError, api, message } from "../api";
 import type { GroupPick, Recommendations, RecommendationSelection, Trip } from "../types";
 import { ErrorBox, Loading, pct, reasonText, won } from "../ui";
@@ -12,6 +12,7 @@ import PlaceThumb, { gradient, placeLook } from "../components/PlaceThumb";
 import { MemberScores, ScoreRing } from "../components/Scores";
 import PlaceSheet from "../components/PlaceSheet";
 import Sheet from "../components/Sheet";
+import { useGenerateRecommendations, useViewedTaskResults } from "../tripTasks";
 
 type Filter = "all" | "food" | "culture" | "nature";
 const FILTERS: { key: Filter; label: string; has: string[] }[] = [
@@ -31,7 +32,6 @@ export default function Places() {
   const { id = "" } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const qc = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
   const [openPoi, setOpenPoi] = useState<string | null>(null);
   const [showRemoved, setShowRemoved] = useState(false);
@@ -44,12 +44,10 @@ export default function Places() {
     queryFn: () => api.get<Recommendations>(`/trips/${id}/recommendations/latest`),
     retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 1,
   });
-  const generate = useMutation({
-    mutationFn: () => api.post<Recommendations>(`/trips/${id}/recommendations`, { method: "gfar" }),
-    onSuccess: (r) => qc.setQueryData(["recs", id], r),
-  });
+  const generate = useGenerateRecommendations(id);
 
   const r = recs.data?.method === "gfar" ? recs.data : undefined;
+  useViewedTaskResults(id, "places", new Set(r ? [r.run_id] : []));
   const selected = selection?.runId === r?.run_id ? selection?.places ?? [] : [];
   const canSelect = trip.data?.is_owner;
   const loadError = recs.error instanceof ApiError && recs.error.status === 404 ? null : recs.error;
@@ -69,7 +67,9 @@ export default function Places() {
             <div className="ic"><Sparkles size={30} /></div>
             <div className="title" style={{ fontSize: 18 }}>{tr("No recommendations yet")}</div>
             <p className="muted small">{tr("Once everyone has answered, run the recommender.")}</p>
-            <button className="btn blue" onClick={() => generate.mutate()} disabled={generate.isPending}>{tr("Get recommendations")}</button>
+            <button className="btn blue" onClick={generate.run} disabled={generate.isPending}>
+              {generate.isPending ? <><Loader size={18} className="spin" /> {tr("Finding group recommendations…")}</> : tr("Get recommendations")}
+            </button>
             <div style={{ marginTop: 10 }}><ErrorBox error={error ? message(error) : null} /></div>
           </div>
         ) : (
@@ -139,7 +139,7 @@ export default function Places() {
                         <div className="b" style={{ fontSize: 14 }}>{name}</div>
                         <div className="muted tiny" style={{ marginTop: 2 }}>{x.reasons.slice(0, 2).map((re) => reasonText(re.text)).join(" · ")}</div>
                       </div>
-                      <div className="score" style={{ fontSize: 13 }}>{pct(x.fit)}</div>
+                      {x.fit != null && <div className="score" style={{ fontSize: 13 }}>{pct(x.fit)}</div>}
                     </button>
                     {action}
                   </article>

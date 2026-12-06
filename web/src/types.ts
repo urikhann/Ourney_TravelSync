@@ -104,6 +104,7 @@ export type PlansView = {
   holidays: { date: string; name: string }[];
   availability_checked: boolean;
   setup: { default_composition: DailyComposition; dates: string[]; is_owner: boolean; recommendations_ready: boolean; planning_data_configured: boolean; points: Place[]; configuration?: OptimizationInput | null;
+    recommendation_run_id?: number | null;
     recommendation_plan: { base_plan_id: number | null; configuration: OptimizationInput | null } };
   latest_optimization: { id: number; status: string; error_code: string | null; solver_status: string;
     validation_status: string; configuration: OptimizationInput | null;
@@ -165,7 +166,7 @@ export type AgentInfo = {
   pending_action?: { id: string; status: string; question_message_id: number | null; authorized_user_id: string; expires_at: string };
   affected_activities?: { date: string; poi_id: string; start_min: number; departure_min: number }[];
   removed?: { poi_id: string; start: string; name: string }[];
-  result?: { status: ProposalStatus; reason?: string; start?: string | null; mode?: "keep" | "rebuild";
+  result?: { status: ProposalStatus; reason?: string; start?: string | null; mode?: "keep" | "rebuild"; plan_run_id?: number;
     approve?: number; members?: number; date?: string; added?: string[] };
   event?: string;
 };

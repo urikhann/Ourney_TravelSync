@@ -42,6 +42,8 @@
 .pf-date-selector { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); margin-top: 12px; }
 .pf-date-selector button { display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .pf-date-selector button span:last-child { font-size: 11px; font-weight: 500; }
+.plan-form select option:disabled { color: var(--muted); }
+.pf-lock-date.chip:disabled { background: var(--fill); color: var(--muted); }
 .pf-day-hint { margin: 12px 0 0; }
 .pf-day-settings { display: grid; gap: 12px; padding: 10px; border: 1px solid #DCE3FF; border-radius: var(--r-lg); background: var(--blue-50); }
 .pf-day-settings > .pf-days { padding: 8px 6px 4px; background: transparent; }

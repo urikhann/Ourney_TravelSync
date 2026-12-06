@@ -1,5 +1,6 @@
 """Authenticated Module H generation, independent E3 publication, and approval."""
 from datetime import timedelta
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, ValidationError
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import config, services
 from ..db import get_db
 from ..deps import member_trip
-from ..drive_planning import plan_drive, solve_checked
+from ..drive_planning import plan_drive, routing_snapshot, solve_checked
 from ..models import Itinerary, OptimizationRun, Poi, PublicHoliday, RecommendationRun, Trip, User, Vote
 from ..optimization import GenerateInput, catalogue_request, data_request, fingerprint, prepare, solver_request, state
 from ..places import load_places
@@ -107,6 +108,7 @@ def plans_view(trip: Trip, user: User, db: Session) -> dict:
                   "planning_data_configured": bool(config.PLANNING_DATA_URL),
                   "recommendations_ready": bool(rec and rec.method == "gfar" and rec.response.get("relevance_version")),
                   "configuration": form_configuration,
+                  "recommendation_run_id": rec.id if rec else None,
                   "recommendation_plan": {"base_plan_id": selected_plan.id if selected_plan else None,
                                           "configuration": selection_configuration},
                   "points": list(points.values())},
@@ -133,6 +135,36 @@ def planning_places(q: str = Query(default="", max_length=120), trip: Trip = Dep
         query = query.where(Poi.name.icontains(q.strip(), autoescape=True))
     return [{"id": p.id, "name": p.name, "duration_min": default_duration(p.features, p.name, p.category, p.enriched_metadata)}
             for p in db.scalars(query.order_by(Poi.name, Poi.id)) if not is_lodging(p)][:50]
+
+
+class PlanningClosuresInput(Contract):
+    poi_ids: tuple[Annotated[str, Field(min_length=1, max_length=64)], ...] = Field(min_length=1, max_length=60)
+
+
+@router.post("/trips/{trip_id}/planning-closures")
+async def planning_closures(body: PlanningClosuresInput, trip: Trip = Depends(member_trip),
+                            db: Session = Depends(get_db)) -> dict[str, list[str]]:
+    """Read the planner's dated operating facts without fetching road legs."""
+    run = db.scalar(select(RecommendationRun).where(RecommendationRun.trip_id == trip.id)
+                    .order_by(RecommendationRun.id.desc()))
+    if run is None:
+        raise HTTPException(409, "no_recommendations_yet")
+    days = trip_dates(trip)
+    _, _, snapshot, _ = await routing_snapshot({
+        "schema_version": "planning-data-1.0",
+        "dataset_version": run.dataset_version,
+        "transport_mode": "drive",
+        "pois": [{"poi_id": pid} for pid in dict.fromkeys(body.poi_ids)],
+        "days": [{"date": day} for day in days],
+    }, [], {}, 0)
+    # Match itinerary generation: enforce known and usable provisional closures.
+    return {
+        place.poi_id: [day.isoformat() for day, op in sorted(place.operations.items())
+                       if day.isoformat() in days and (op.closed.known or op.closed.provisional_hours)
+                       and op.closed.value is True]
+        for place in snapshot.pois
+        if place.poi_id in body.poi_ids
+    }
 
 
 @router.get("/trips/{trip_id}/evening-choices")
