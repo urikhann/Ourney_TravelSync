@@ -14,7 +14,7 @@ export type TaskNotice = {
   retry?: () => void;
   draft?: string;
 };
-type Task = { tab: TaskTab; pending: boolean; error?: unknown; noticeId?: number };
+type Task = { tab: TaskTab; pending: boolean; error?: unknown; retry?: () => void; noticeId?: number };
 type Snapshot = {
   tasks: ReadonlyMap<string, Task>;
   notices: readonly TaskNotice[];
@@ -26,6 +26,7 @@ type TaskRequest = {
   tab: TaskTab;
   run: () => Promise<TaskResult | void>;
   isCurrent: () => boolean;
+  isTabActive?: (tab: TaskTab) => boolean;
 };
 
 export class TaskFailure extends Error {
@@ -62,7 +63,7 @@ export function createTripTaskStore() {
   };
 
   const start = async (scope: string, request: TaskRequest) => {
-    const { key, kind, tab, run, isCurrent } = request;
+    const { key, kind, tab, run, isCurrent, isTabActive } = request;
     const before = read(scope);
     const previous = before.tasks.get(key);
     if (!scope || !isCurrent() || previous?.pending) return;
@@ -83,7 +84,7 @@ export function createTripTaskStore() {
       seen.add(resultKey(result));
       completed.set(scope, seen);
       update(scope, { tasks: settled, unread: [...current.unread, result],
-        notices: [...current.notices, { id, kind, tab: result.tab, result }] });
+        notices: isTabActive?.(result.tab) ? current.notices : [...current.notices, { id, kind, tab: result.tab, result }] });
     } catch (error) {
       const current = read(scope);
       const settled = new Map(current.tasks);
@@ -94,9 +95,10 @@ export function createTripTaskStore() {
       }
       const draft = error instanceof TaskFailure ? error.draft : undefined;
       const retry = draft ? undefined : () => { void start(scope, request); };
-      settled.set(key, { tab, pending: false, error, noticeId: id });
+      const showNotice = !isTabActive?.(tab);
+      settled.set(key, { tab, pending: false, error, retry, noticeId: showNotice ? id : undefined });
       update(scope, { ...current, tasks: settled,
-        notices: [...current.notices, { id, kind, tab, error, retry, draft }] });
+        notices: showNotice ? [...current.notices, { id, kind, tab, error, retry, draft }] : current.notices });
     }
   };
 
@@ -112,10 +114,12 @@ export function createTripTaskStore() {
       if (noticeTimers.has(id) || !read(scope).notices.some(notice => notice.id === id)) return;
       noticeTimers.set(id, setTimeout(() => dismiss(scope, id), NOTICE_DURATION_MS));
     },
-    markViewed(scope: string, results: readonly TaskResult[]) {
+    markViewed(scope: string, tab: TaskTab, resultIds: ReadonlySet<number>) {
       const current = read(scope);
-      const viewed = new Set(results.map(resultKey));
-      const unread = current.unread.filter(result => !viewed.has(resultKey(result)));
+      // Places only shows the latest run, so viewing it also clears superseded runs.
+      const latestRunId = tab === "places" ? Math.max(...resultIds) : -Infinity;
+      const unread = current.unread.filter(result => result.tab !== tab ||
+        (!resultIds.has(result.id) && result.id > latestRunId));
       if (unread.length !== current.unread.length) update(scope, { ...current, unread });
     },
   };

@@ -71,6 +71,8 @@ function useAgentTask(tripId: string) {
   const task = tasks.tasks.get("agent");
   return {
     pending: !!task?.pending,
+    error: task?.error,
+    retry: task?.retry,
     run(input: AgentInput, notify = true) {
       if (qc.isMutating({ mutationKey: ["chat-send", tripId] })) return;
       const messages = qc.getQueryData<ChatPage>(chatKey(tripId))?.messages ?? [];
@@ -121,6 +123,7 @@ export default function Chat() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const agent = useAgentTask(id);
+  const agentDraft = agent.error instanceof TaskFailure ? agent.error.draft : undefined;
   const activeSends = useIsMutating({ mutationKey: ["chat-send", id] });
   const trip = useQuery({ queryKey: ["trip", id], queryFn: () => api.get<Trip>(`/trips/${id}`) });
   const chat = useQuery({
@@ -252,6 +255,19 @@ export default function Chat() {
           </button>
         )}
         <ErrorBox error={send.error ? message(send.error) : null} />
+        {!!agent.error && <div>
+          <ErrorBox error={agent.error instanceof TaskFailure
+            ? agent.error.detail?.() || tr("TravelSync could not complete your request.")
+            : message(agent.error)} />
+          {agent.retry && <button type="button" className="chip white" onClick={agent.retry}>{tr("Retry task")}</button>}
+          {agentDraft && (
+            <button type="button" className="chip white" onClick={() => {
+              setText(agentDraft.replace(MENTION, ""));
+              setAskAI(true);
+              inputRef.current?.focus();
+            }}>{tr("Retry in chat")}</button>
+          )}
+        </div>}
         <form className={"chat-input" + (asking ? " asking" : "")} onSubmit={submit} aria-busy={busy}>
           <button type="button" className={"chat-at" + (askAI ? " on" : "")} aria-pressed={askAI}
             disabled={busy}

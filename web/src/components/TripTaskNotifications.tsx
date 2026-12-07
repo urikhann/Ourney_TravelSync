@@ -8,13 +8,18 @@ import { useTripTasks } from "../tripTasks";
 
 export default function TripTaskNotifications() {
   const tripId = useMatch("/trips/:id/*")?.params.id ?? "";
+  const activeTab = useMatch("/trips/:id/:tab")?.params.tab;
   const { notices, dismiss, startNoticeExpiry } = useTripTasks(tripId);
   useEffect(() => {
-    notices.forEach(notice => startNoticeExpiry(notice.id));
-  }, [notices, startNoticeExpiry]);
-  if (!notices.length) return null;
+    notices.forEach(notice => {
+      if (notice.tab === activeTab) dismiss(notice.id);
+      else startNoticeExpiry(notice.id);
+    });
+  }, [activeTab, dismiss, notices, startNoticeExpiry]);
+  const visible = notices.filter(notice => notice.tab !== activeTab);
+  if (!visible.length) return null;
   return <aside className="task-notices" aria-label={t("Trip task notification")}>
-    {[...notices].reverse().map(notice => <Notification key={notice.id} tripId={tripId} notice={notice}
+    {visible.reverse().map(notice => <Notification key={notice.id} tripId={tripId} notice={notice}
       dismiss={() => dismiss(notice.id)} />)}
   </aside>;
 }

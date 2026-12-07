@@ -34,13 +34,63 @@ test('pending work survives a subscriber leaving and only its own scope sees the
   assert.equal(store.read('user1/trip2').notices.length, 0);
   assert.equal(store.read('user2/trip1').notices.length, 0);
 
-  store.markViewed(scope, [{ tab: 'plan', id: 17 }, { tab: 'places', id: 16 }]);
+  store.markViewed(scope, 'plan', new Set([17]));
+  store.markViewed(scope, 'places', new Set([16]));
   assert.deepEqual(store.read(scope).unread, [result]);
-  store.markViewed(scope, [result]);
+  store.markViewed(scope, 'places', new Set([17]));
   assert.deepEqual(store.read(scope).unread, []);
   store.dismiss(scope, store.read(scope).notices[0].id);
   await store.start(scope, { ...request, run: async () => result });
   assert.equal(store.read(scope).notices.length, 0);
+});
+
+test('viewing the latest Places run clears superseded runs and preserves other unread results', async () => {
+  const store = createTripTaskStore();
+  const scope = 'user/trip';
+  const complete = (tab, id) => store.start(scope, {
+    key: tab, kind: tab === 'places' ? 'recommendations' : 'initialPlan', tab, isCurrent: () => true,
+    run: async () => ({ tab, id }),
+  });
+  await complete('places', 1);
+  await complete('places', 2);
+  await complete('places', 3);
+  await complete('plan', 1);
+  await complete('plan', 2);
+
+  store.markViewed(scope, 'places', new Set([2]));
+  assert.deepEqual(store.read(scope).unread, [
+    { tab: 'places', id: 3 }, { tab: 'plan', id: 1 }, { tab: 'plan', id: 2 },
+  ]);
+  store.markViewed(scope, 'places', new Set([4]));
+  store.markViewed(scope, 'plan', new Set([2]));
+  assert.deepEqual(store.read(scope).unread, [{ tab: 'plan', id: 1 }]);
+});
+
+test('notifications use the active tab at settlement and retain results and inline retries', async () => {
+  const store = createTripTaskStore();
+  const scope = 'user/trip';
+  let activeTab = 'chat';
+  const request = { key: 'recommendations', kind: 'recommendations', tab: 'places',
+    isCurrent: () => true, isTabActive: tab => tab === activeTab };
+  const result = { tab: 'places', id: 1 };
+  const first = store.start(scope, { ...request, run: async () => result });
+  activeTab = 'places';
+  await first;
+  assert.deepEqual(store.read(scope).notices, []);
+  assert.deepEqual(store.read(scope).unread, [result]);
+
+  const second = store.start(scope, { ...request, run: async () => ({ ...result, id: 2 }) });
+  activeTab = 'chat';
+  await second;
+  assert.equal(store.read(scope).notices[0].result.id, 2);
+
+  const error = new Error('timeout');
+  const third = store.start(scope, { ...request, run: async () => { throw error; } });
+  activeTab = 'places';
+  await third;
+  assert.equal(store.read(scope).notices.length, 1);
+  assert.equal(store.read(scope).tasks.get(request.key).error, error);
+  assert.equal(typeof store.read(scope).tasks.get(request.key).retry, 'function');
 });
 
 test('failures offer a scoped retry and never mark a result unread', async () => {
