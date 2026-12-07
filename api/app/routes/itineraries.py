@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from ourney_travelsync.tourism_policy import is_lodging
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,7 @@ from ..drive_planning import plan_drive, routing_snapshot, solve_checked
 from ..models import Itinerary, OptimizationRun, Poi, PublicHoliday, RecommendationRun, Trip, User, Vote
 from ..optimization import GenerateInput, catalogue_request, data_request, fingerprint, prepare, solver_request, state
 from ..places import load_places
+from ..poi_copy import official_name_matches, visitor_fields
 from ..proposals import next_plan_letter, published_plan
 from ..scores import to_fit
 from .auth import current_user
@@ -131,10 +132,24 @@ def planning_places(q: str = Query(default="", max_length=120), trip: Trip = Dep
     if run is None:
         raise HTTPException(409, "no_recommendations_yet")
     query = select(Poi).where(Poi.dataset_version == run.dataset_version)
-    if q.strip():
-        query = query.where(Poi.name.icontains(q.strip(), autoescape=True))
-    return [{"id": p.id, "name": p.name, "duration_min": default_duration(p.features, p.name, p.category, p.enriched_metadata)}
-            for p in db.scalars(query.order_by(Poi.name, Poi.id)) if not is_lodging(p)][:50]
+    term = q.strip()
+    if term:
+        query = query.where(or_(Poi.name.icontains(term, autoescape=True), Poi.name_ko.icontains(term, autoescape=True),
+                                Poi.id.in_(official_name_matches(term))))
+    rows = []
+    for p in db.scalars(query.order_by(Poi.name, Poi.id)):
+        if is_lodging(p):
+            continue
+        fields = visitor_fields({}, None, poi_id=p.id, name=p.name, name_ko=p.name_ko)
+        if term and not any(term.casefold() in value.casefold() for value in (
+                p.name, p.name_ko or "", fields.get("name", {}).get("en") or "")):
+            continue
+        rows.append({"id": p.id, "name": p.name,
+                     "duration_min": default_duration(p.features, p.name, p.category, p.enriched_metadata),
+                     "visitor_copy": {"fields": fields}})
+        if len(rows) == 50:
+            break
+    return rows
 
 
 class PlanningClosuresInput(Contract):

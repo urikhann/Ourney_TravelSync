@@ -118,8 +118,11 @@ def test_serializer_marks_missing_facts_and_preserves_relative_score_semantics(p
         candidate = next(p for p in req.candidates if p.poi_id == visit.poi_id)
         unknown = candidate.model_copy(update={'cost_per_person': Fact(), 'operations': {day.date: Operation()}})
         req = req.model_copy(update={'candidates': tuple(unknown if p.poi_id == unknown.poi_id else p for p in req.candidates)})
-        audit = SimpleNamespace(input={'candidate_retrieval': {'score_scale': 'relative_relevance_0_1'}}, response={'validation_status': 'PASSED'})
-        fake = SimpleNamespace(name='Reported museum', category='', enriched_metadata={'description_summary': 'NULL'},
+        audit = SimpleNamespace(input={'candidate_retrieval': {'score_scale': 'relative_relevance_0_1', 'group': [
+            {'poi_id': visit.poi_id, 'reasons': [{'code': 'hybrid_relevance', 'text': 'Legacy ranking explanation'}]},
+        ]}}, response={'validation_status': 'PASSED'})
+        fake = SimpleNamespace(id=visit.poi_id, name='Reported museum', name_ko=None, category='', area='',
+            enriched_metadata={'description_summary': 'NULL'},
             image_url='', road_address='', address='', lat=35.1, lng=129.1, features={'history': 1}, place_url='', avg_cost_krw=None, field_status={})
         detail = stop_view((day.date.isoformat(), visit.poi_id), visit, req, audit, fake)
     assert detail['place']['description'] is None and detail['place']['image_url'] is None and detail['place']['address'] is None

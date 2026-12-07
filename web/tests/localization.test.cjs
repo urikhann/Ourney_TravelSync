@@ -12,6 +12,8 @@ const compile = file => ts.transpileModule(fs.readFileSync(path.join(root, file)
 const dictionary = {};
 new Function('exports', compile('i18n.ko.ts'))(dictionary);
 const { KO } = dictionary;
+const poiText = {};
+new Function('exports', compile('poiText.ts'))(poiText);
 const parse = file => ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
 const walk = (node, visit) => { visit(node); ts.forEachChild(node, child => walk(child, visit)); };
 const files = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory()
@@ -74,13 +76,63 @@ test('Korean translations preserve placeholders and have no duplicate keys', () 
   });
 });
 
+test('POI copy marks untranslated text with its source language', () => {
+  function render(language, copy) {
+    const components = {};
+    const requireStub = name => ({ '../i18n': i18n(language), '../poiText': poiText })[name] ?? require(name);
+    new Function('require', 'exports', compile('components/PlaceAbout.tsx'))(requireStub, components);
+    return renderToStaticMarkup(createElement(components.PoiCopyText, { copy }));
+  }
+  const korean = { source: '해변을 따라 걷기', source_lang: 'ko' };
+  assert.match(render('en', korean), /lang="ko">해변을 따라 걷기<\/span>.*Korean source/);
+  assert.match(render('en', { ...korean, en: 'Walk along the beach' }), /lang="en">Walk along the beach<\/span>/);
+  assert.match(render('ko', { source: 'Beach walk', source_lang: 'en' }), /lang="en">Beach walk<\/span>.*영어 원문/);
+});
+
+test('place details group unique source links and omit the existing map link', () => {
+  const components = {};
+  const requireStub = name => ({ '../i18n': i18n('en'), '../poiText': poiText })[name] ?? require(name);
+  new Function('require', 'exports', compile('components/PlaceAbout.tsx'))(requireStub, components);
+  const mapUrl = 'https://place.map.kakao.com/123';
+  const menuUrl = 'https://cafe.example/menu';
+  const meta = {
+    description_summary: 'A café.', description_source_type: 'KAKAO_MAP', description_source_url: mapUrl,
+    food_type: 'Café', food_type_source_url: menuUrl, menu_raw: 'Brewed coffee', menu_source_url: menuUrl,
+  };
+  const markup = renderToStaticMarkup(createElement(components.default, { meta, mapUrl }));
+  assert.match(markup, /Source: Kakao Map/);
+  assert.match(markup, /Reported menu/);
+  assert.match(markup, /<summary>Sources<\/summary>/);
+  assert.equal(markup.split(`href="${menuUrl}"`).length - 1, 1);
+  assert.ok(!markup.includes(mapUrl));
+  assert.ok(!markup.includes('Open source'));
+  const mapOnly = renderToStaticMarkup(createElement(components.default, {
+    meta: { ...meta, food_type_source_url: mapUrl, menu_source_url: mapUrl }, mapUrl,
+  }));
+  assert.ok(!mapOnly.includes('<summary>Sources</summary>'));
+});
+
+test('shared POI display fields support both languages on the same saved object', () => {
+  const place = { id: 'beach-1', name: '해운대해수욕장', category: '해수욕장',
+    visitor_copy: { fields: {
+      name: { source: '해운대해수욕장', source_lang: 'ko', en: 'Haeundae Beach' },
+      category: { source: '해수욕장', source_lang: 'ko', en: 'Beach' },
+    } } };
+  const saved = JSON.stringify(place);
+  assert.equal(poiText.placeLabel(place, 'name', 'en'), 'Haeundae Beach');
+  assert.equal(poiText.placeLabel(place, 'name', 'ko'), '해운대해수욕장');
+  assert.equal(poiText.placeLabel(place, 'category', 'en'), 'Beach');
+  assert.equal(poiText.placeLabel(place, 'category', 'ko'), '해수욕장');
+  assert.equal(poiText.placeLabel({ name: place.name }, 'name', 'en'), place.name);
+  assert.equal(JSON.stringify(place), saved);
+});
+
 test('recent UI labels, errors and recommendation reasons render in Korean', () => {
   const { t } = i18n('ko');
   assert.equal(t('{n} stops', { n: 3 }), '방문지 3곳');
   assert.equal(t('Choose Plan {x}', { x: 'A' }), '일정 A 선택');
   for (const key of ['Choose a date', 'Suggested change',
     'The optimizer returned an invalid response. Your saved plan is kept.',
-    'Structured preferences and semantic relevance guide the ranking; fallback is recorded per member.',
     'Feature preferences guide this ranking because semantic scoring was unavailable or neutral.'])
     assert.match(t(key), /[가-힣]/);
 });

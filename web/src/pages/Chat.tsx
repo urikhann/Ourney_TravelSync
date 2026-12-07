@@ -18,6 +18,7 @@ import PlaceSheet from "../components/PlaceSheet";
 import ProposalDetails from "../components/ProposalDetails";
 import { Avatar } from "../components/Avatar";
 import { lang, locale, systemText, t as tr } from "../i18n";
+import { placeLabel } from "../poiText";
 import { TaskFailure } from "../tripTaskStore";
 import { useTripTasks, useViewedTaskResults } from "../tripTasks";
 import "./chat.css";
@@ -479,14 +480,15 @@ function AddedStop({ poiId, start, date, version, removed, showDate, fallbackNam
   const [open, setOpen] = useState(false);
   const place = useQuery({ queryKey: ["poi", poiId, version], queryFn: () => api.get<Place>(
     `/pois/${encodeURIComponent(poiId)}${version ? `?version=${encodeURIComponent(version)}` : ""}`), staleTime: 60_000 });
-  const name = place.data?.name ?? fallbackName ?? poiId;
+  const name = placeLabel(place.data, "name", lang(), fallbackName ?? poiId);
+  const area = placeLabel(place.data, "area", lang());
   return <div className={removed ? "removed" : "added"}>
     {showDate && <div className="tiny muted">{date}</div>}
     <span className="num">{start}</span>{" "}
     <button type="button" className="proposal-place" onClick={() => setOpen(true)} aria-label={tr("View details for {place}", { place: name })}>
       {removed ? <s>{name}</s> : <b>{name}</b>} · {tr("View place details")}
     </button>
-    <div className="muted tiny">{place.data?.category || tr("Category not available")}{place.data?.area ? ` · ${place.data.area}` : ""}</div>
+    <div className="muted tiny">{placeLabel(place.data, "category", lang(), tr("Category not available"))}{area ? ` · ${area}` : ""}</div>
     <PlaceSheet poiId={open ? poiId : null} onClose={() => setOpen(false)} dates={[date]} start={start} version={version} />
   </div>;
 }

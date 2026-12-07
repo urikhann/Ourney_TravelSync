@@ -34,6 +34,7 @@ export type Place = {
   indoor: boolean | null; avg_cost_krw: number | null; duration_min: number | null;
   image_url: string | null; place_url: string | null; lat: number; lng: number; field_status: FieldStatus;
   enriched_metadata?: EnrichedMeta;  // extra info from the data pipeline; missing values are null
+  visitor_copy?: PoiVisitorCopy;
 };
 /** Enriched place info (travelsync_poi_metadata_enriched_v3.csv). Every value can be null = unknown. */
 export type EnrichedMeta = Partial<Record<string, string | null>>;
@@ -51,7 +52,7 @@ export type Recommendations = {
   group: GroupPick[]; removed: Removed[];
   metrics: { eligible?: number; candidate_pool?: number; returned?: number; per_member_relevance?: Record<string, number>; min_member_relevance?: number };
 };
-export type RecommendationSelection = { runId: number; places: { id: string; name: string }[] };
+export type RecommendationSelection = { runId: number; places: { id: string; name: string; visitor_copy?: PoiVisitorCopy }[] };
 
 export type PlanItem = {
   arrival_min?: number; start_min?: number;
@@ -113,10 +114,21 @@ export type PlansView = {
     eligibility: { poi_id: string; schedule_eligible: boolean; reasons: string[] }[] } | null;
 };
 export type Features = { availability: boolean };
+type PoiProviderSource = { provider: string; source_id: string; source_url: string; source_date: string; source_field: string };
+export type PoiText = { source: string; source_lang: "ko" | "en" | "und"; source_revision?: string;
+  source_url?: string; ko?: string | null; en?: string | null; parts?: Omit<PoiText, "parts">[];
+  english_source?: PoiProviderSource; catalogue_en?: string };
+export type PoiVisitorCopy = {
+  fields: Partial<Record<string, PoiText>>;
+  hours_notes?: Partial<Record<string, PoiText[]>>;
+  schedule_reports?: { source: string | null; source_url: string | null; observed_at: string | null;
+    hours: PoiText | null; closure: PoiText | null }[];
+  official_reports?: (PoiProviderSource & { field: string; copy: PoiText })[];
+};
 export type PoiDetail = Place & {
   name_ko: string | null; address: string; phone: string | null; tags: string[]; feature_rules: string; source: string;
   dataset_version: string; closed_on_public_holidays?: boolean;
-  hours: { day: string; open: string | null; close: string | null }[]; // Mon…Sun; open null = closed that day; [] = unknown
+  hours: { day: string; open: string | null; close: string | null; status?: "UNKNOWN" }[];
 };
 export type Availability = { poi_id: string; available: boolean | null; reason: string | null; open: string | null; close: string | null; next_available: string | null };
 
@@ -139,6 +151,7 @@ export type ProposalVotes = { approve: number; reject: number; needed: number; m
 export type ProposalStopDetail = {
   poi_id: string; date: string; start_min: number; end_min: number; duration_minutes: number; duration_status: string;
   place: { id: string; name: string; category: string | null; description: string | null;
+    visitor_copy?: PoiVisitorCopy;
     description_source_url: string | null; image_url: string | null; address: string | null;
     latitude: number | null; longitude: number | null; features: Category[]; map_url: string | null; metadata_available: boolean };
   hours: { status: string; windows: { start_min: number; end_min: number }[]; fits_visit: boolean | null; closed: boolean | null; checked_at: string | null };

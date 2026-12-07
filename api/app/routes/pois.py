@@ -13,6 +13,7 @@ from ..db import get_db
 from ..import_places import active_version
 from ..models import Poi, PoiHours, User
 from ..places import place_dict
+from ..poi_copy import official_detail_copy, operating_copy
 from .auth import current_user
 
 router = APIRouter(tags=["places"])
@@ -40,7 +41,8 @@ def get_poi(poi_id: str, version: str | None = None, user: User = Depends(curren
     hours = [{"day": DAYS[d], "open": weekly[d].open if d in weekly else None,
               "close": weekly[d].close if d in weekly else None} for d in WEEK] if weekly else []
     normalized = load_normalized(db.connection(), p.dataset_version, [poi_id]).get(poi_id)
-    effective_status = place_dict(p)["field_status"]
+    place = place_dict(p)
+    effective_status = place["field_status"]
     if normalized and day_windows(normalized, datetime.now(ZoneInfo("Asia/Seoul")).date()) is not None:
         hours = []
         for d in WEEK:
@@ -58,7 +60,11 @@ def get_poi(poi_id: str, version: str | None = None, user: User = Depends(curren
         if day_windows(normalized, datetime.now(ZoneInfo("Asia/Seoul")).date()) is None:
             hours = []
             effective_status = {**effective_status, "hours": "UNKNOWN", "closed_days": "UNKNOWN"}
-    return {**place_dict(p), "provisional_schedule": normalized["schedule"] if normalized and normalized["schedule"].get("schema_version") == "provisional-hours-1.0" else None, "field_status": effective_status, "name_ko": p.name_ko, "city": p.city, "address": p.road_address or p.address,
+    address = p.road_address or p.address
+    visitor_copy = place["visitor_copy"]
+    return {**place, "provisional_schedule": normalized["schedule"] if normalized and normalized["schedule"].get("schema_version") == "provisional-hours-1.0" else None, "field_status": effective_status, "name_ko": p.name_ko, "city": p.city, "address": address,
+            "visitor_copy": {**visitor_copy, **operating_copy(place["enriched_metadata"], normalized),
+                             "official_reports": official_detail_copy(p, visitor_copy["fields"])},
             "phone": p.phone or None, "tags": p.tags, "feature_rules": p.feature_rules, "source": p.source,
             "dataset_version": p.dataset_version, "closed_on_public_holidays": p.closed_on_public_holidays,
             "hours": hours}

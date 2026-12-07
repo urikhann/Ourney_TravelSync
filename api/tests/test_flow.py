@@ -5,8 +5,10 @@ from datetime import date
 from fastapi.testclient import TestClient
 
 from app import config
+from app.db import SessionLocal
 from app.emailer import OUTBOX
 from app.main import app
+from app.models import RecommendationRun
 
 c = TestClient(app)
 config.RESEND_COOLDOWN_SECONDS = 0
@@ -89,8 +91,21 @@ def test_full_trip_flow(planning_adapter):
     assert all(0 <= s <= 1 for x in rec["group"] for s in x["member_scores"].values())
     assert all(abs(x["mean_score"] - sum(x["member_scores"].values()) / 4) < 1e-4 for x in rec["group"])
     assert rec["group"][0]["place"]["name"] and rec["group"][0]["reasons"]
+    recommendation_place = rec["group"][0]["place"]
+    detail = c.get(f"/pois/{recommendation_place['id']}", headers=h["Bat"]).json()
+    assert recommendation_place["visitor_copy"]["fields"] == detail["visitor_copy"]["fields"]
     assert set(rec["metrics"]["per_member_relevance"]) == set(rec["members"])
-    assert c.get(f"/trips/{tid}/recommendations/latest", headers=h["Sora"]).json()["run_id"] == rec["run_id"]
+    with SessionLocal() as db:
+        saved_run = db.get(RecommendationRun, rec["run_id"])
+        first, *remaining = saved_run.response["group"]
+        legacy_reason = {"code": "hybrid_relevance", "text": "Legacy ranking explanation"}
+        saved_run.response = {**saved_run.response, "group": [
+            {**first, "reasons": [*first["reasons"], legacy_reason]}, *remaining,
+        ]}
+        db.commit()
+    latest = c.get(f"/trips/{tid}/recommendations/latest", headers=h["Sora"]).json()
+    assert latest["run_id"] == rec["run_id"]
+    assert latest["group"][0]["reasons"] == rec["group"][0]["reasons"]
 
     # GFAR with a short list: every member gets at least one of their own top picks
     small = c.post(f"/trips/{tid}/recommendations", headers=h["Bat"], json={"group_k": 4}).json()
@@ -113,6 +128,9 @@ def test_full_trip_flow(planning_adapter):
     assert [p["letter"] for p in plans["plans"]] == ["A"]
     a = plans["plans"][0]
     assert len(a["days"]) == 3 and a["days"][0]["items"][0]["place"]["name"]
+    itinerary_place = a["days"][0]["items"][0]["place"]
+    detail = c.get(f"/pois/{itinerary_place['id']}", headers=h["Bat"], params={"version": a["stats"]["dataset_version"]}).json()
+    assert itinerary_place["visitor_copy"]["fields"] == detail["visitor_copy"]["fields"]
     assert plans["availability_checked"] is True and plans["holidays"] == []
     assert a["stats"]["validation_status"] == "PASSED"
     for n in ["Bat", "Jaehoon"]:

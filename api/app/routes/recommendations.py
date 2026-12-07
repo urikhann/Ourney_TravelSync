@@ -104,7 +104,7 @@ def enrich(run: RecommendationRun, trip: Trip, db: Session) -> dict:
 
     def named(r: dict) -> dict:  # "Fair pick for <user id>" -> "Fair pick for Sora"
         rs = [{**x, "text": f"Fair pick for {names.get(x['user_id'], 'a member')}"} if x.get("code") == "fair_pick" else x
-              for x in r.get("reasons", [])]
+              for x in r.get("reasons", []) if x.get("code") != "hybrid_relevance"]
         return {**r, "reasons": rs, "place": places.get(r["poi_id"]),
                 "fit": to_fit(r.get("mean_score"), scale),                                   # 0–1 for the screens
                 "member_fit": {u: to_fit(s, scale) for u, s in (r.get("member_scores") or {}).items()}}

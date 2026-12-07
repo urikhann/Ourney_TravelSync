@@ -21,6 +21,53 @@ snapshot comparison (SHA256
 `583046906e737845fe5673487a40f79a84401c146f23df516c8c39af94e33eb4`).
 Existing databases require an explicit import as a new version; startup does not replace existing dataset snapshots.
 
+## Korean and English POI glossary
+
+[`poi_glossary.json`](poi_glossary.json) covers the category paths, detailed categories,
+and cuisine labels in the V3, V4, and V5 catalogs. It also covers available representative
+activities and menu values that occur for at least two POIs in any of those catalogs.
+
+For a category path, resolve any numeric code through `category_codes`, then split the
+Korean path on `>` and look up each trimmed segment in `category_terms`. Detailed categories,
+cuisines, menu items, and activities use the full trimmed source value as the lookup key.
+The keys retain the original wording. Use `category_ko_overrides` for corrected Korean
+display text where an override is present.
+
+`official_place_names` stores sourced English names by exact catalog POI ID alongside
+the original Korean name. English displays can show the listed name with Korean text
+available for navigation. Use the Korean catalog name when a POI has no sourced English
+entry or manually romanized label. Some brand terms in category paths use editorial transliterations.
+
+### Visitor-facing copy
+
+[`poi_visitor_copy.json`](poi_visitor_copy.json) contains reviewed display edits and
+translations keyed by source wording. It supplements the glossary for descriptions,
+menu items, activity details, operating notes, and manually romanized place names.
+The place-detail API returns
+these alongside the original metadata and source references. The detail sheet
+labels source-language text where a translation is missing. Operating notes retain
+their source dates and are separate from availability and itinerary rules.
+
+The packaged `poi_translations.json.gz` stores display translations by POI ID,
+field, and SHA-256 source revision. The revision includes the field text and its
+catalogued provenance when available. Matching revisions can be reused across
+snapshot versions. The app selects a version before looking up display copy.
+When a POI-specific revision is unavailable, display uses the source copy or an
+applicable glossary term. To rebuild the index after reviewing edits, run
+`python api/scripts/build_poi_translations.py` in the API environment.
+
+The input `poi_english_source_copy.json.gz` contains 191 accepted Busan and KTO
+source records linked to 189 catalog POIs. It records the provider, record ID,
+retrieval date, source fields and English copy. The builder binds English names
+and descriptions to catalog revisions. Provider addresses, menus, activities,
+hours and closure notes appear in the detail sheet as source evidence. These
+reports do not update the operating schedules used by the planner.
+
+[`poi_romanized_addresses.json`](poi_romanized_addresses.json) contains romanized
+labels for catalog addresses. The detail sheet also shows the Korean address for
+local navigation. To refresh the file, run `python scripts/romanize_poi_addresses.py`
+in an environment with `korean-romanizer==0.28.0`.
+
 ## Previous core snapshot
 
 

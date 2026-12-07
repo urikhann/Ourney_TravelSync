@@ -13,9 +13,12 @@ def test_proposal_exposes_pinned_dataset_for_detail_links(planning_adapter, repl
     page = c.get(f'/trips/{tid}/chat', headers=heads[1]).json()
     saved = next(m for m in page['messages'] if m['id'] == message['id'])
     assert saved['agent']['dataset_version'] == version
+    details = saved['agent']['proposal_details']
+    cards = {stop['poi_id']: stop['place'] for stop in details['original'] + details['proposed']}
     for item in saved['agent']['proposal']['add'] + saved['agent']['removed']:
         detail = c.get(f"/pois/{item['poi_id']}", params={'version': version}, headers=heads[1])
         assert detail.status_code == 200, detail.text
         assert detail.json()['category'] and detail.json()['name']
         assert detail.json()['dataset_version'] == version
+        assert cards[item['poi_id']]['visitor_copy']['fields'] == detail.json()['visitor_copy']['fields']
     assert saved['agent']['votes']['approve'] == 0

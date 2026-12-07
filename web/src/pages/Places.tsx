@@ -4,8 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, Info, Loader, Plus, SlidersHorizontal, Sparkles } from "lucide-react";
 import { ApiError, api, message } from "../api";
 import type { GroupPick, Recommendations, RecommendationSelection, Trip } from "../types";
-import { ErrorBox, Loading, pct, reasonText, won } from "../ui";
-import { t as tr } from "../i18n";
+import { ErrorBox, Loading, pct, reasonText } from "../ui";
+import { lang, t as tr } from "../i18n";
+import { placeLabel } from "../poiText";
 import TopBar from "../components/TopBar";
 import TabBar from "../components/TabBar";
 import PlaceThumb, { gradient, placeLook } from "../components/PlaceThumb";
@@ -77,10 +78,13 @@ export default function Places() {
             {canSelect && selected.length > 0 && (
               <div className="card pad stack place-selection">
                 <div className="b" role="status">{tr("{n} must-visit places selected", { n: selected.length })}</div>
-                <div className="chips">{selected.map((p) => <span className="chip blue" key={p.id}>{p.name}
-                  <button type="button" className="chip-x" aria-label={tr("Remove {name}", { name: p.name })}
-                    onClick={() => setSelection({ runId: r.run_id, places: selected.filter((x) => x.id !== p.id) })}>×</button>
-                </span>)}</div>
+                <div className="chips">{selected.map((p) => {
+                  const name = placeLabel(r.group.find(x => x.poi_id === p.id)?.place ?? p, "name", lang(), p.name);
+                  return <span className="chip blue" key={p.id}>{name}
+                    <button type="button" className="chip-x" aria-label={tr("Remove {name}", { name })}
+                      onClick={() => setSelection({ runId: r.run_id, places: selected.filter((x) => x.id !== p.id) })}>×</button>
+                  </span>;
+                })}</div>
                 <Link className="btn blue sm" to={`/trips/${id}/plan`} state={selection}>{tr("Plan with selected places")}</Link>
               </div>
             )}
@@ -97,7 +101,7 @@ export default function Places() {
             <div className="stack" style={{ gap: 10 }}>
               {list.map((x, i) => {
                 const p = x.place;
-                const name = p?.name ?? x.poi_id;
+                const name = placeLabel(p, "name", lang(), x.poi_id);
                 const added = selected.some((place) => place.id === x.poi_id);
                 const action = canSelect && (
                   <button type="button" className="iconbtn place-card-action" aria-pressed={added}
@@ -105,7 +109,8 @@ export default function Places() {
                     disabled={!added && selected.length >= 60}
                     onClick={() => setSelection({ runId: r.run_id, places: added
                       ? selected.filter((place) => place.id !== x.poi_id)
-                      : [...selected, { id: x.poi_id, name }] })}>
+                      : [...selected, { id: x.poi_id, name: p?.name ?? x.poi_id, visitor_copy: p?.visitor_copy?.fields.name
+                        ? { fields: { name: p.visitor_copy.fields.name } } : undefined }] })}>
                     {added ? <Check size={20} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
                   </button>
                 );
@@ -115,13 +120,16 @@ export default function Places() {
                     <article key={x.poi_id} className="card place-hero">
                       <button type="button" className="place-card-detail" onClick={() => setOpenPoi(x.poi_id)}>
                         <div className="cover" style={{ background: p?.image_url ? `center / cover url("${p.image_url}"), ${gradient(p?.features)}` : gradient(p?.features) }}>
-                          <span className="chip"><Icon size={13} /> {p?.area}</span>
+                          <span className="chip"><Icon size={13} /> {placeLabel(p, "area", lang())}</span>
                           <span className="lbl">{tr("#{n} GROUP PICK", { n: x.group_rank })}</span>
                           <ScoreRing score={x.fit} />
                         </div>
                         <div className="body">
                           <div className="pname">{name}</div>
-                          <div className="muted small" style={{ marginTop: 2 }}>{p ? `${won(p.avg_cost_krw)} · ${p.duration_min == null ? tr("Visit duration not applicable") : "~" + tr("{n} min", { n: p.duration_min })}${p.indoor ? " · " + tr("indoor") : ""}` : ""}</div>
+                          <div className="muted small" style={{ marginTop: 2 }}>{p && [
+                            p.duration_min == null ? tr("Visit duration not applicable") : "~" + tr("{n} min", { n: p.duration_min }),
+                            p.indoor ? tr("indoor") : null,
+                          ].filter(Boolean).join(" · ")}</div>
                           <div style={{ margin: "12px 0" }}><MemberScores scores={x.member_fit} names={r.members} /></div>
                           <div className="eyebrow muted" style={{ marginBottom: 7 }}>{tr("Why this place")}</div>
                           <div className="chips">{x.reasons.map((re) => <span key={re.code + re.text} className="chip green">{reasonText(re.text)}</span>)}</div>
@@ -167,7 +175,7 @@ export default function Places() {
             <div className="list-row" key={x.poi_id}>
               <PlaceThumb features={x.place?.features} size={34} />
               <div className="grow">
-                <div className="b" style={{ fontWeight: 600 }}>{x.place?.name ?? x.poi_id}</div>
+                <div className="b" style={{ fontWeight: 600 }}>{placeLabel(x.place, "name", lang(), x.poi_id)}</div>
                 <div className="tiny" style={{ color: "var(--rose)" }}>
                   {tr(x.rule === "lodging" ? "Lodging is excluded from tourist visits" : x.rule === "no_features" ? "No taste features in the data" : "Personal rule")}{x.rule === "lodging" ? "" : " · " + nameOf(x.detail)}
                 </div>

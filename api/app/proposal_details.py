@@ -7,6 +7,7 @@ from sqlalchemy import select, tuple_
 from ourney_travelsync.optimizer.contracts import PlanRequest
 from .metadata import clean_meta
 from .models import Poi
+from .poi_copy import poi_visitor_fields
 from .replacements import plans
 
 
@@ -74,13 +75,15 @@ def stop_view(key, visit, req, audit, poi):
                  map_url=public_url(poi.place_url) if poi else None, metadata_available=poi is not None)
     if poi and not place["map_url"]:
         place["map_url"] = f"https://map.kakao.com/link/map/{quote(poi.name, safe='')},{poi.lat},{poi.lng}"
+    if poi:
+        place["visitor_copy"] = {"fields": poi_visitor_fields(poi, meta)}
     recommendation = audit.input.get("candidate_retrieval") or {}
     if not isinstance(recommendation, dict):
         recommendation = {}
     row = next((r for r in recommendation.get("group") or [] if isinstance(r, dict) and r.get("poi_id") == pid), {})
     reasons = []
     for reason in row.get("reasons") or []:
-        if not isinstance(reason, dict):
+        if not isinstance(reason, dict) or reason.get("code") == "hybrid_relevance":
             continue
         if reason.get("code") == "fair_pick":
             reasons.append(dict(code="fair_pick", text="Helps balance the group's preferences."))

@@ -38,6 +38,7 @@ def test_default_hybrid_separate_members_and_components():
     assert b['individual_method']=='e5_hybrid' and b['score_scale']=='relative_relevance_0_1'
     assert b['scoring']['model_id']==h.MODEL_ID and b['scoring']['model_revision']==h.MODEL_REVISION
     assert all(m['effective_scoring_method']=='e5_hybrid' for m in b['scoring']['members'].values())
+    assert b['group'] and all(reason['code'] != 'hybrid_relevance' for pick in b['group'] for reason in pick['reasons'])
     assert all(s is None for s in b['metrics']['member_satisfaction'].values())
     lists = list(b['individual'].values())
     assert [r['poi_id'] for r in lists[0]] != [r['poi_id'] for r in lists[1]]
@@ -58,6 +59,7 @@ def test_model_failure_and_neutral_member(monkeypatch):
     body=client.post('/recommend',json=req).json()
     assert body['group'] and 'sensitive' not in json.dumps(body)
     assert all(s['effective_scoring_method']=='feature_mean' for s in body['scoring']['members'].values())
+    assert all(any(reason['code'] == 'feature_fallback' for reason in pick['reasons']) for pick in body['group'])
 
 
 def test_exhaustion_and_no_hard_relaxation():

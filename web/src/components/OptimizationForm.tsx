@@ -9,8 +9,9 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Car, ChevronRight, Clock, Flag, Loader, MapPin, Plus, Sparkles, X } from "lucide-react";
 import { api, message } from "../api";
-import { t } from "../i18n";
-import type { OptimizationInput, PlanningPoint, PlansView, RecommendationSelection } from "../types";
+import { lang, t } from "../i18n";
+import { placeLabel } from "../poiText";
+import type { OptimizationInput, Place, PlanningPoint, PlansView, RecommendationSelection } from "../types";
 import { ErrorBox, fmtDate, weekday } from "../ui";
 import LocationPicker from "./LocationPicker";
 import { useTripTasks } from "../tripTasks";
@@ -22,6 +23,7 @@ const BACK = ["18:00", "20:00", "21:00", "22:00"];
 const samePoint = (a?: PlanningPoint | null, b?: PlanningPoint | null) => !!a && !!b && a.latitude === b.latitude && a.longitude === b.longitude;
 
 type Day = { date: string; start: string; end: string; from: PlanningPoint | null; to: PlanningPoint | null };
+type PlanningPlace = Pick<Place, "id" | "name" | "visitor_copy"> & { duration_min?: number | null };
 
 function TimeChips({ label, value, presets, onChange, midnight }: { label: string; value: string; presets: string[]; onChange: (v: string) => void; midnight?: boolean }) {
   const [custom, setCustom] = useState(!!value && !presets.includes(value) && !(midnight && value === "00:00"));
@@ -82,19 +84,19 @@ export default function OptimizationForm({ tripId, view, selection }: {
   const selectedLocks = (selection?.places ?? []).filter((p) => !locks.some((l) => l.poi_id === p.id))
     .map((p) => ({ poi_id: p.id, date: selectedDates[p.id] }));
   const [durations, setDurations] = useState<Record<string, number>>(prior?.duration_overrides ?? {});
-  const [names, setNames] = useState<Record<string, string>>({});
+  const [placesById, setPlacesById] = useState<Record<string, PlanningPlace>>({});
   const [search, setSearch] = useState("");
-  const [chosen, setChosen] = useState<{ id: string; name: string; duration_min?: number } | null>(null);
+  const [chosen, setChosen] = useState<PlanningPlace | null>(null);
   const [chosenDay, setChosenDay] = useState(dates[0] ?? "");
   const [duration, setDuration] = useState("");
   const [evening, setEvening] = useState(composition.evening_enabled ?? false);
   const searchQuery = useQuery({ queryKey: ["planning-places", tripId, search],
-    queryFn: () => api.get<{ id: string; name: string; duration_min?: number }[]>(`/trips/${tripId}/planning-places?q=${encodeURIComponent(search)}`),
+    queryFn: () => api.get<PlanningPlace[]>(`/trips/${tripId}/planning-places?q=${encodeURIComponent(search)}`),
     enabled: view.setup.is_owner && view.setup.recommendations_ready && search.trim().length >= 2 });
   const results = search.trim().length >= 2 ? (searchQuery.data ?? []).slice(0, 6)
-    : points.filter((p) => p.field_status.tourism !== "EXCLUDED_LODGING").slice(0, 6)
-      .map((p) => ({ id: p.id, name: p.name, duration_min: p.duration_min ?? undefined }));
-  const nameOf = (id: string) => names[id] ?? points.find((p) => p.id === id)?.name ?? id;
+    : points.filter((p) => p.field_status.tourism !== "EXCLUDED_LODGING").slice(0, 6);
+  const nameOf = (id: string) => placeLabel(placesById[id] ?? points.find(p => p.id === id)
+    ?? selection?.places.find(p => p.id === id), "name", lang(), id);
   const closureIds = [...new Set([...(selection?.places.map(p => p.id) ?? []), ...locks.map(l => l.poi_id)])].sort();
   const batches = Array.from({ length: Math.ceil(closureIds.length / 60) },
     (_, i) => closureIds.slice(i * 60, (i + 1) * 60));
@@ -147,7 +149,7 @@ export default function OptimizationForm({ tripId, view, selection }: {
   if (locks.length + selectedLocks.length > 60) problems.push(t("An itinerary can have up to 60 must-visit places."));
   for (const lock of [...locks, ...selectedLocks]) {
     if (isClosed(lock.poi_id, lock.date)) {
-      const name = selection?.places.find(p => p.id === lock.poi_id)?.name ?? nameOf(lock.poi_id);
+      const name = nameOf(lock.poi_id);
       problems.push(t("{place} is closed on {date}.", { place: name, date: fmtDate(lock.date) }));
     }
   }
@@ -191,7 +193,7 @@ export default function OptimizationForm({ tripId, view, selection }: {
             {selection.places.map((p) => {
               const lock = locks.find((l) => l.poi_id === p.id);
               return <label className="row" key={p.id} style={{ justifyContent: "space-between", gap: 8 }}>
-                <span>{p.name}</span>
+                <span>{nameOf(p.id)}</span>
                 <select value={lock?.date ?? (isClosed(p.id, selectedDates[p.id]) ? "" : selectedDates[p.id])}
                   disabled={!!lock || generate?.pending || checkingClosures}
                   onChange={(e) => setSelectedDates({ ...selectedDates, [p.id]: e.target.value })}>
@@ -264,13 +266,13 @@ export default function OptimizationForm({ tripId, view, selection }: {
         <div className="chips" style={{ marginTop: 8 }}>
           {results.map((p) => (
             <button key={p.id} type="button" className={"chip " + (chosen?.id === p.id ? "dark" : "white")}
-              onClick={() => { setChosen(p); setNames((o) => ({ ...o, [p.id]: p.name }));
-                setDuration(p.id in durations ? String(durations[p.id]) : p.duration_min == null ? "" : String(p.duration_min)); }}>{p.name}</button>
+              onClick={() => { setChosen(p); setPlacesById((o) => ({ ...o, [p.id]: p }));
+                setDuration(p.id in durations ? String(durations[p.id]) : p.duration_min == null ? "" : String(p.duration_min)); }}>{placeLabel(p, "name", lang(), p.id)}</button>
           ))}
         </div>
         {chosen && (
           <div className="pf-chosen">
-            <div className="b">{chosen.name}</div>
+            <div className="b">{placeLabel(chosen, "name", lang(), chosen.id)}</div>
             <div className="chips" style={{ margin: "8px 0" }}>
               {dates.map(d => <button key={d} type="button"
                 className={"chip pf-lock-date " + (chosenDay === d && !isClosed(chosen.id, d) ? "blue" : "white")}
