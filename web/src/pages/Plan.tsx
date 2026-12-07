@@ -13,7 +13,8 @@ import OptimizationForm from "../components/OptimizationForm";
 import PlanningInfo from "../components/PlanningInfo";
 import WaitingPeriod from "../components/WaitingPeriod";
 import DayRouteOverview from "../components/DayRouteOverview";
-import { t } from "../i18n";
+import { lang, t } from "../i18n";
+import { placeLabel } from "../poiText";
 import { useTripTasks, useViewedTaskResults } from "../tripTasks";
 
 const mealLabel = (it: PlanItem, date: string, policy?: DailyComposition | null) => {
@@ -78,7 +79,7 @@ export default function Plan() {
   const exclusions = excluded.length > 0 && <details className="card pad" style={{ marginTop: 12 }}><summary>{t("Excluded from automatic planning ({n})", { n: excluded.length })}</summary>
     {excluded.map(p => <p className="small" key={p.poi_id}><b>{v.setup.points.find(x => x.id === p.poi_id)?.name ?? p.poi_id}</b><br />{p.reasons.map(r => {
       const code = r.split(":").pop() ?? r;
-      const names: Record<string, string> = { COST_UNKNOWN: "Cost not verified", DURATION_UNKNOWN: "Visit duration not verified", OPERATING_INFO_UNKNOWN: "Opening or closure information not verified", OPENING_HOURS_UNVERIFIED: "Opening hours need confirmation", ROUTE_UNAVAILABLE: "No usable route within travel limits", DAY_CANDIDATE_NOT_SELECTED: "Not shortlisted for this day", NO_FULL_STAY_WINDOW: "Visit does not fit the available time", CLOSED: "Closed", EVENT_UNVERIFIED_OR_INACTIVE: "Event date not verified", EXPLICIT_EXCLUSION: "A group exclusion applies", ACCESS_UNVERIFIED_OR_UNSATISFIED: "Required access not verified", CONSTRAINT_CONFLICT: "Group times do not overlap" };
+      const names: Record<string, string> = { DURATION_UNKNOWN: "Visit duration not verified", OPERATING_INFO_UNKNOWN: "Opening or closure information not verified", OPENING_HOURS_UNVERIFIED: "Opening hours need confirmation", ROUTE_UNAVAILABLE: "No usable route within travel limits", DAY_CANDIDATE_NOT_SELECTED: "Not shortlisted for this day", NO_FULL_STAY_WINDOW: "Visit does not fit the available time", CLOSED: "Closed", EVENT_UNVERIFIED_OR_INACTIVE: "Event date not verified", EXPLICIT_EXCLUSION: "A group exclusion applies", ACCESS_UNVERIFIED_OR_UNSATISFIED: "Required access not verified", CONSTRAINT_CONFLICT: "Group times do not overlap" };
       return `${r.includes(":") ? r.slice(0, r.lastIndexOf(":")) + ": " : ""}${t(names[code] ?? "Required information or conditions are not satisfied")}`;
     }).join(" · ")}</p>)}</details>;
   */
@@ -164,6 +165,7 @@ export default function Plan() {
             <span>{t("Leave {place} at {time}", { place: d.start_label, time: d.start })}</span>
           </p>
           {d.items.map((it, index) => {
+            const name = placeLabel(it.place, "name", lang(), it.poi_id);
             const moved = !!it.moved_from;
             const col = moved ? "#E0A21B" : "var(--blue)";
             const gap = d.gaps?.find(g => g.before_poi_id === it.poi_id);
@@ -183,7 +185,7 @@ export default function Plan() {
                 <div className="tl-item">
                   <div className="tl-time" style={moved ? { color: "var(--amber)" } : undefined}>{it.start}</div>
                   <button type="button" className="tl-dot tl-lock" aria-pressed={it.locked}
-                    aria-label={t(it.locked ? "Unlock {place}" : "Lock {place}", { place: it.place?.name ?? it.poi_id })}
+                    aria-label={t(it.locked ? "Unlock {place}" : "Lock {place}", { place: name })}
                     title={t(it.completed ? "Completed activities stay protected" : it.lock_reason === "confirmed_reservation"
                       ? "Confirmed reservations stay protected" : !v.setup.is_owner ? "Only the trip owner can change place locks"
                       : it.locked ? "Tap to unlock" : "Tap to lock")}
@@ -195,7 +197,7 @@ export default function Plan() {
                   </button>
                   <button className={"card tl-card" + (moved ? " moved" : "")} onClick={() => setOpenItem(it)}>
                     <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-                      <div className="b" style={{ fontSize: 14 }}>{mealLabel(it, d.date, selected.stats.daily_composition)}{it.place?.name ?? it.poi_id}</div>
+                      <div className="b" style={{ fontSize: 14 }}>{mealLabel(it, d.date, selected.stats.daily_composition)}{name}</div>
                       {it.locked && <Lock size={15} color="var(--muted)" />}
                     </div>
                     <div className="muted tiny">{it.start}–{it.end} · {t("{n} min stay", { n: it.stay_minutes })}</div>

@@ -5,6 +5,7 @@ import { locale, t } from "../i18n";
 import { fmtDate, reasonText } from "../ui";
 import PlaceThumb from "./PlaceThumb";
 import PlaceSheet from "./PlaceSheet";
+import { PoiCopyText } from "./PlaceAbout";
 
 const clock = (n: number) => `${Math.floor(n / 60).toString().padStart(2, "0")}:${(n % 60).toString().padStart(2, "0")}`;
 const status = (s: string) => t(s === "KNOWN" ? "Verified" : s === "ESTIMATED" ? "Estimate · not verified" : "Not verified");
@@ -19,7 +20,6 @@ export function ProposalPoiCard({ stop, role, version, previous }: {
   const [photoFailed, setPhotoFailed] = useState(false);
   const p = stop.place;
   const photoMissing = !p.image_url || photoFailed;
-  const cost = stop.cost_per_person;
   const score = stop.recommendation_score;
   return <>
     <details className={`proposal-poi-card ${role}`}>
@@ -27,8 +27,8 @@ export function ProposalPoiCard({ stop, role, version, previous }: {
         <PlaceThumb features={p.features} image={p.image_url} size={48} onImageError={() => setPhotoFailed(true)} />
         <div className="grow">
           <div className="tiny b">{t(role === "original" ? "To be excluded" : role === "proposed" ? "To be included" : "Time adjustment")}</div>
-          <div className="b">{p.name}</div>
-          <div className="muted tiny">{p.category || t("Category not available")}</div>
+          <div className="b"><PoiCopyText copy={p.visitor_copy?.fields.name} raw={p.name} /></div>
+          <div className="muted tiny"><PoiCopyText copy={p.visitor_copy?.fields.category} raw={p.category || t("Category not available")} /></div>
           <div className="tiny num">{fmtDate(stop.date)} · {previous && <>{clock(previous.start_min)}–{clock(previous.end_min)} → </>}{clock(stop.start_min)}–{clock(stop.end_min)}</div>
           <div className="tiny proposal-expand-hint">{t("Expand proposal details")}</div>
         </div>
@@ -36,10 +36,10 @@ export function ProposalPoiCard({ stop, role, version, previous }: {
       </summary>
       <div className="proposal-poi-body">
         {photoMissing && <p className="muted tiny">{t("Photo unavailable")}</p>}
-        <p className="small">{p.description || t("Description unavailable")}</p>
+        <p className="small"><PoiCopyText copy={p.visitor_copy?.fields.description_summary} raw={p.description || t("Description unavailable")} /></p>
         {p.description_source_url && <a className="tiny" href={p.description_source_url} target="_blank" rel="noreferrer">{t("Open source")} <ExternalLink size={11} /></a>}
         <dl className="proposal-facts">
-          <dt>{t("Address")}</dt><dd>{p.address || t("Address unavailable")}
+          <dt>{t("Address")}</dt><dd><PoiCopyText copy={p.visitor_copy?.fields.address} raw={p.address || t("Address unavailable")} />
             {p.map_url && <> · <a href={p.map_url} target="_blank" rel="noreferrer">{t("Open map")} <ExternalLink size={11} /></a></>}
             {p.latitude != null && p.longitude != null && <div className="muted tiny num">{p.latitude.toFixed(5)}, {p.longitude.toFixed(5)}</div>}
           </dd>
@@ -49,9 +49,6 @@ export function ProposalPoiCard({ stop, role, version, previous }: {
             <div className="muted tiny">{status(stop.hours.status)}{stop.hours.fits_visit === true ? ` · ${t("Full visit fits")}` : ""}</div>
             {stop.hours.fits_visit === false && !stop.hours.closed && <div className="tiny">{t("Visit does not fit these hours")}</div>}
             {stop.hours.checked_at && <div className="muted tiny">{t("Checked {date}", { date: new Date(stop.hours.checked_at).toLocaleString(locale(), { timeZone: "Asia/Seoul" }) })}</div>}
-          </dd>
-          <dt>{t("Estimated cost per person")}</dt><dd>{cost.value == null ? t("Price unknown") : `₩${cost.value.toLocaleString(locale())}`}
-            <div className="muted tiny">{status(cost.status)}</div>
           </dd>
           <dt>{t("Group recommendation score")}</dt><dd>{score ? <>
             {score.value.toFixed(2)} / 1

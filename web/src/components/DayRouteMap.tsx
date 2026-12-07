@@ -4,7 +4,8 @@ import { LocateFixed, MapPin } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 import { dayRoute, type PlanDay, type RouteNode } from "../dayRoute";
 import type { PlanItem } from "../types";
-import { t } from "../i18n";
+import { lang, t } from "../i18n";
+import { placeLabel } from "../poiText";
 
 const samePosition = (a: RouteNode, b: RouteNode) => a.position && b.position
   && a.position[0] === b.position[0] && a.position[1] === b.position[1];
@@ -13,10 +14,12 @@ export default function DayRouteMap({ day, onOpenItem }: { day: PlanDay; onOpenI
   const container = useRef<HTMLDivElement>(null);
   const instance = useRef<L.Map | null>(null);
   const markers = useRef(new Map<string, L.Marker>());
-  const route = useMemo(() => dayRoute(day), [day]);
+  const language = lang();
+  const route = useMemo(() => dayRoute(day, item => placeLabel(item.place, "name", language, item.poi_id)), [day, language]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [background, setBackground] = useState("loading");
   const selected = route.nodes.find(n => n.key === selectedKey) ?? null;
+  const category = selected?.itemIndex == null ? "" : placeLabel(day.items[selected.itemIndex].place, "category", language);
   const fit = () => {
     const positions = route.nodes.flatMap(n => n.position ? [n.position] : []);
     if (positions.length) instance.current?.fitBounds(L.latLngBounds(positions), { padding: [35, 35], maxZoom: 16, animate: false });
@@ -82,7 +85,7 @@ export default function DayRouteMap({ day, onOpenItem }: { day: PlanDay; onOpenI
     {hasPositions && background === "unavailable" && <p className="muted tiny" role="status">{t("Map background unavailable. Stop markers and visit order still work.")}</p>}
     {selected && <div className="day-route-selected" role="status">
       <div className="small b">{selected.kind === "visit" ? `${selected.number}. ` : `${t(selected.kind === "start" ? "Start" : "Return")} · `}{selected.label}</div>
-      <div className="tiny muted">{selected.time}{selected.itemIndex != null && day.items[selected.itemIndex].place?.category ? ` · ${day.items[selected.itemIndex].place?.category}` : ""}</div>
+      <div className="tiny muted">{selected.time}{category && ` · ${category}`}</div>
       {selected.itemIndex != null && <button type="button" className="day-route-details small b" onClick={() => onOpenItem(day.items[selected.itemIndex!])}>{t("View place details")}</button>}
     </div>}
     <p className="day-route-note tiny muted">{t("Dashed lines show visit order, not road directions. Travel times come from the saved itinerary.")}</p>

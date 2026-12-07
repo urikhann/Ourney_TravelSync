@@ -232,6 +232,9 @@ def recommend(req: dict, *, planning=False):
     rel = borda(S, GFAR_DEPTH)
     uncovered = np.ones(len(uids))
     rows = {r["place_id"]: r for r in P.records}
+    feature_fallback = individual_method == 'e5_hybrid' and not any(
+        member['effective_scoring_method'] == 'e5_hybrid' for member in data.scoring.diagnostics['members']
+    )
     group, k = [], len(picks)
     for rank, p in enumerate(picks, start=1):
         j = col[p.poi_id]
@@ -241,12 +244,12 @@ def recommend(req: dict, *, planning=False):
             picked_for = uids[int(np.argmax(share))] if share.max() > 0 else None
             uncovered *= 1.0 - rel[:, j]
         feats = {f: int(float(rows[p.poi_id][f])) for f in FEATURE_NAMES}
-        scoring_reasons = []
-        if individual_method == 'e5_hybrid':
-            any_hybrid = any(s['effective_scoring_method']=='e5_hybrid' for s in data.scoring.diagnostics['members'])
-            scoring_reasons = [{'code':'hybrid_relevance' if any_hybrid else 'feature_fallback',
-                                'text': ('Structured preferences and semantic relevance guide the ranking; fallback is recorded per member.'
-                                         if any_hybrid else 'Feature preferences guide this ranking because semantic scoring was unavailable or neutral.')}]
+        pick_reasons = reasons(feats, members, picked_for)
+        if feature_fallback:
+            pick_reasons.append({
+                'code': 'feature_fallback',
+                'text': 'Feature preferences guide this ranking because semantic scoring was unavailable or neutral.',
+            })
         group.append({
             "poi_id": p.poi_id, "group_rank": rank,
             **({"candidate_dates": [d for d, ids in selection["day_candidate_ids"].items() if p.poi_id in ids]}
@@ -257,7 +260,7 @@ def recommend(req: dict, *, planning=False):
             "member_scores": {u: round(float(S[i, j]), 4) for i, u in enumerate(uids)},
             "member_relevance": {u: float(rel[i, j]) for i, u in enumerate(uids)},
             "picked_for": picked_for,
-            "reasons": reasons(feats, members, picked_for) + scoring_reasons,
+            "reasons": pick_reasons,
         })
 
     individual = {}

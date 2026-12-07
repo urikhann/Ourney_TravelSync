@@ -1,4 +1,4 @@
-import type { Plan } from "./types";
+import type { Plan, PlanItem } from "./types";
 
 export type PlanDay = Plan["days"][number];
 export type Position = [number, number];
@@ -13,14 +13,14 @@ export function position(lat: unknown, lng: unknown): Position | null {
     && Math.abs(lat) <= 85.051129 && Math.abs(lng) <= 180 ? [lat, lng] : null;
 }
 
-export function dayRoute(day: PlanDay) {
+export function dayRoute(day: PlanDay, labelForVisit: (item: PlanItem) => string = item => item.place?.name ?? item.poi_id) {
   const start = day.map_endpoints?.start;
   const end = day.map_endpoints?.end;
   const nodes: RouteNode[] = [
     { key: "start", kind: "start", label: start?.label || day.start_label, time: day.start,
       position: position(start?.latitude, start?.longitude) },
     ...day.items.map((item, i): RouteNode => ({ key: `visit:${i}`, kind: "visit", number: i + 1, itemIndex: i,
-      label: item.place?.name ?? item.poi_id, time: `${item.start}–${item.end}`,
+      label: labelForVisit(item), time: `${item.start}–${item.end}`,
       position: position(item.place?.lat, item.place?.lng) })),
     { key: "end", kind: "end", label: end?.label || day.end_label, time: day.end_arrival,
       position: position(end?.latitude, end?.longitude) },
