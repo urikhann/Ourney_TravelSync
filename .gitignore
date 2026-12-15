@@ -60,7 +60,7 @@ dvclive/
 **/cache/*.npz
 /.cache/
 
-# Web app + backend (Bat)
+# Web and API development artifacts
 node_modules/
 dist/
 *.db

@@ -226,13 +226,13 @@ a routing heuristic: it can reject unfamiliar valid phrasing and does not prove
 semantic relevance or prevent every adversarial mixed request. The system prompt
 also limits responses to application functionality and available tools.
 
-Planning confirmations now persist in the API's chat JSON, scoped to the user,
+The API stores planning confirmations in chat JSON, scoped to the user,
 question and itinerary version. Short affirmative/negative replies are handled
 without another model call. Every confirmation question emitted by the model must
 include `pending_action`; the backend creates and validates the trusted envelope.
 See [conversation and re-planning](../../docs/conversation_state_and_replanning.md).
-Gemini now applies the remaining turn budget to each SDK request, retaining the
-20-second cap and one attempt. A candidate with missing final prose is handed to
+Each Gemini request uses one SDK attempt, capped at 20 seconds and the
+remaining turn budget. A candidate with missing final prose is handed to
 backend validation using a deterministic sentence; it is not certified by the LLM.
 
 Named replacement requests use the API's shared deterministic intent parser and

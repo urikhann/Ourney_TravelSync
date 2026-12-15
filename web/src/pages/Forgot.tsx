@@ -1,6 +1,4 @@
-// web/src/pages/Forgot.tsx  (replace the whole file)
-// Reset password in two steps: (1) email -> a 6-digit code is sent,
-// (2) code + new password + confirm password. The confirm field never leaves the browser.
+// The confirmation field stays in the browser during password reset.
 import { FormEvent, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -56,7 +54,7 @@ export default function Forgot() {
     });
   };
 
-  // ---------- step 1: email ----------
+  // Email
   if (step === "email")
     return (
       <AuthShell title={t("Reset your password")} sub={t("Enter your email and we'll send you a 6-digit code.")}>
@@ -76,7 +74,7 @@ export default function Forgot() {
       </AuthShell>
     );
 
-  // ---------- step 2: code + new password + confirm ----------
+  // Code + new password + confirm
   return (
     <AuthShell title={t("Choose a new password")} sub={t("If {email} has an account, a code is on its way.", { email })}>
       <form className="auth-form" onSubmit={reset}>

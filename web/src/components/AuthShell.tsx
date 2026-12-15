@@ -1,17 +1,13 @@
-// web/src/components/AuthShell.tsx  (replace the whole file)
-// New look: light page, brand row, four member-colour lines that merge
-// into one route (= "different tastes, one itinerary"), big title, form.
-// Props are the same as before, so Login.tsx and Signup.tsx keep working.
 import type { ReactNode } from "react";
 import { LangSwitch } from "../i18n";
 
 type Props = {
   title?: ReactNode;
   sub?: ReactNode;
-  subtitle?: ReactNode;   // alias, in case a page uses this name
-  footer?: ReactNode;     // e.g. "New here? Create an account"
+  subtitle?: ReactNode;   // Alias for sub.
+  footer?: ReactNode;
   children?: ReactNode;
-  [key: string]: unknown; // ignore any other old props safely
+  [key: string]: unknown;
 };
 
 const MEMBER = ["#2D5BFF", "#12B886", "#F59F00", "#AE3EC9"];

@@ -1,12 +1,8 @@
 # Reproducible enriched deployment
 
-To select the November 25 V5 release, use the [snapshot catalogue](dataset_snapshots.md).
-The default configuration documented below selects V4.
-
-E5 hybrid is the accepted recommender, with the existing GFAR integration.
-Driving is the supported planning mode.
-Known hours remain enforced; unknown hours remain permitted with warnings.
-This setup changes deployment consistency, not recommendation quality or source verification.
+This guide covers the versioned POI catalogue, operating facts, and E5 cache
+for the Docker Compose application. The commands use V4. For V5 settings, see
+[dataset snapshots](dataset_snapshots.md#select-v5).
 
 ## Configuration and artifacts
 

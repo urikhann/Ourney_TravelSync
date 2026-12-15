@@ -28,7 +28,7 @@ def new_invite_code() -> str:
     return "".join(secrets.choice(alphabet) for _ in range(8))
 
 
-# ---------------------------------------------------------------- accounts
+# Accounts
 class User(Base):
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -62,7 +62,7 @@ class EmailCode(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
-# ---------------------------------------------------------------- trips
+# Trips
 class Trip(Base):
     __tablename__ = "trips"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -198,7 +198,7 @@ class OptimizationRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
-# ---------------------------------------------------------------- places (data pipeline owns these)
+# Places (data pipeline owns these)
 class DatasetVersion(Base):
     """An imported, validated set of places. Exactly one is ACTIVE; a run pins the version it used."""
     __tablename__ = "dataset_versions"
@@ -288,7 +288,7 @@ class PublicHoliday(Base):
     name: Mapped[str] = mapped_column(String(60))
 
 
-# ---------------------------------------------------------------- trip chat
+# Trip chat
 
 class ChatMessage(Base):
     """One message in a trip's group chat. kind: "user" (a member) or "agent" (TravelSync's reply).

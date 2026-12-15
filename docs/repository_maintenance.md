@@ -9,17 +9,17 @@ part of the maintained repository. Runtime behavior is described in the
 [service documentation](README.md).
 
 The CSVs and compressed manifests under `src/ourney_travelsync/data/` are release
-inputs or compatibility fixtures. Their age or size does not make them obsolete.
-V1/V2 data still supports regression tests; the standalone loader defaults to V3;
-Compose defaults to V4 and V5 is an explicit deployment choice. See
+inputs or compatibility fixtures. Regression tests use V1 and V2. The standalone
+loader defaults to V3, Compose defaults to V4, and V5 can be selected explicitly. See
 [dataset snapshots](dataset_snapshots.md).
 
 Root `data/`, `output/`, `.tmp/`, `.uv-cache/`, virtual environments and
 `node_modules/` contain local inputs, reports, caches or installed dependencies.
-They are excluded from Git. Ignored does not mean disposable: this includes
-database backups, collected evidence and downloaded models. The tracked
-[comparison notebook](../notebooks/compare_recommenders.ipynb) is retained, while
-temporary research environments and notebook checkpoints are excluded from builds.
+Keep local database backups, collected evidence, downloaded models and secrets
+outside submission archives. After the intended changes are committed, use Git's
+tracked tree as the archive source. The tracked
+[comparison notebook](../notebooks/compare_recommenders.ipynb) accompanies the
+source.
 
 ## Command entry points
 
@@ -49,12 +49,11 @@ the separate [deployment snapshot workflow](deployment_snapshot.md).
 | Check releases | [deployment artifacts](../scripts/verify_deployment_artifacts.py), [installed wheel](../scripts/verify_installed.py) |
 | Compare repair engines offline | [localized repair benchmark](../scripts/benchmark_localized_repair.py) |
 
-Historical promotion/readback and E5 comparison tools require their original
-ignored evidence, caches or database state; some also read pinned Git history.
-They are not fresh-install requirements. The V5 amendment tool is a guarded
-one-time operation, not an everyday startup command. None of these tools runs
-automatically during application startup. Generated reports belong under ignored
-`output/`, separate from maintained documentation.
+Use the packaged snapshots for fresh installations. The historical promotion
+and readback tools require their original evidence or database state. The E5
+comparison script reads historical code from Git and requires the local cache at
+`experiments/individual_scoring_20261105/cache/`. The V5 amendment script is a guarded one-time operation. Save
+generated reports under ignored `output/`.
 
 ## Release checks
 

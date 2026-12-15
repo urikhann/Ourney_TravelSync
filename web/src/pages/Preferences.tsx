@@ -1,9 +1,5 @@
-// This trip's preferences (the trip's "Me" tab), issue #21:
-//   - "Use my saved preferences": the same 10 ratings as my profile (copied when I joined or created the trip)
-//   - "Customize for this trip": change the ratings here only; my saved preferences stay the same,
-//     unless I tick "Also save as my preferences for future trips".
-// First time ever (nothing saved yet): just the survey; the answers also become my saved preferences.
-// Personal "never take me there" rules are always per trip.
+// Trip ratings can reuse the saved profile or use trip-specific overrides.
+// Personal exclusions are scoped to the trip.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,7 +39,7 @@ export default function Preferences() {
   const hasSaved = (form?.saved_version ?? 0) > 0;
   const save = useMutation({
     mutationFn: async ({ p, e }: { p: Prefs; e: Exclusions }) => {
-      // expected_version: if I saved on another device in between, the server answers 409 instead of overwriting
+      // The version check prevents a stale edit from overwriting a newer profile.
       const result = hasSaved && mode === "saved"
         ? (p.source === "saved" ? p : await api.post<Prefs>(`/trips/${id}/preferences/me/use-saved`))
         : await api.put<Prefs>(`/trips/${id}/preferences/me`, { ratings: p.ratings, expected_version: p.version, save_as_default: asDefault });

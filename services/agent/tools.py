@@ -97,7 +97,7 @@ class TripData:
                 for p in _catalogue_places(c, c.execute(q, {"v": self.version, "ids": list(ids)}).mappings(), self.version):
                     self.places[p["poi_id"]] = p
 
-    # ---------------------------------------------------------------- tools
+    # Tools
     def get_plan(self) -> dict:
         """The group's current plan (plan A), day by day."""
         if not self.days:
@@ -162,7 +162,7 @@ class TripData:
         except Exception:
             return {"poi_id": poi_id, "available": None, "reason": "Opening hours could not be checked"}
 
-    # ---------------------------------------------------------------- safety check for proposals
+    # Safety check for proposals
     def validate(self, proposal: dict | None) -> tuple[dict | None, str | None]:
         """Only real items and real places get through. Returns (proposal or None, problem or None)."""
         if not proposal:

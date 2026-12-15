@@ -48,7 +48,7 @@ export default function Trips() {
   const trips = useQuery({ queryKey: ["trips"], queryFn: () => api.get<TripSummary[]>("/trips") });
   const tastes = useQuery({ queryKey: ["tastes"], queryFn: () => api.get<Tastes>("/me/tastes") });
 
-  // ---- join with a code ----
+  // Join with a code
   const [invite, setInvite] = useState("");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const join = (e: FormEvent) => {
@@ -58,7 +58,7 @@ export default function Trips() {
     nav(`/join/${code}`); // the Join screen shows the trip first, then the person taps "Join this trip"
   };
 
-  // ---- new trip ----
+  // New trip
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ name: "", start_date: "", end_date: "", city: "busan" });
   const length = form.start_date && form.end_date ? days(form.start_date, form.end_date) : 0;

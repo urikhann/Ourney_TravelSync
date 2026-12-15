@@ -26,8 +26,11 @@ show visit duration as not applicable. Check-in and checkout are not tourist
 opening hours. Catalogue records and previously saved schedules remain intact;
 overnight accommodation and campground day-use planning are not implemented.
 
-Search the pinned catalogue by name to add a must-visit place and select its day.
-A locked place is included or planning reports a conflict; it is never silently dropped.
+The trip owner can select recommendations in **Places** or search the pinned
+catalogue from the planning form to add a must-visit stop. The date picker
+disables confirmed closures and leaves dates with unknown hours selectable.
+A must-visit place is either included on its assigned date or reported as a
+planning conflict.
 
 ## Hours and routes
 

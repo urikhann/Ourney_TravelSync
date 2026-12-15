@@ -1,4 +1,4 @@
-# Testing the optimizer
+# Testing TravelSync
 
 Tests use synthetic operating facts and routes, isolated temporary databases,
 small-instance exhaustive comparisons, and deliberate mutations of solver
@@ -24,6 +24,23 @@ The minimal package suite also runs with `uv sync --locked` and
 `uv run --locked pytest -q`. Tests for uninstalled optional components skip
 before importing them. CI runs minimal, ingestion/viewer, and optimizer-enabled
 environments so optional dependencies are tested separately.
+
+## Agent and web tests
+
+Run the agent tests from `services/agent/` in an environment with the
+[agent requirements](../services/agent/requirements.txt) installed.
+
+```powershell
+python -m pytest -q
+```
+
+From `web/`, install the locked dependencies, run the tests, and build the app.
+
+```powershell
+npm ci
+npm test
+npm run build
+```
 
 ## Coverage
 

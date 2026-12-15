@@ -101,17 +101,14 @@ itinerary is kept as a separate version; unaffected dates retain their stored co
 | `REPLACEMENT_RELEVANCE_WEIGHT` | 0.3 | Captured mean personal score |
 | `REPLACEMENT_DISTANCE_WEIGHT` | 0.15 | Bounded geographical detour penalty |
 
-These bounds limit latency rather than relax feasibility. Existing route and operating
-caches remain in the planning-data provider. Approval rechecks selected path edges and
-does not fetch an all-pairs matrix. Service HTTP timeouts now distinguish
-`agent_request_timeout`, `planning_data_request_timeout` and `optimizer_request_timeout`;
-solver UNKNOWN remains a different condition. Agent fallback logs `llm_request_timeout`.
-No new retry loop or larger model timeout was added. Diagnostic logs use identifiers,
-counts, reason codes, solver status/timing, strategy and validation outcomes rather
-than provider payloads, tokens, SQL parameters or preference vectors.
+Approval rechecks the route edges used by the stored proposal. Service timeouts
+use `agent_request_timeout`, `planning_data_request_timeout` and
+`optimizer_request_timeout`. Solver `UNKNOWN` is reported separately. Agent
+fallback logs `llm_request_timeout`. Diagnostic logs record identifiers, counts,
+reason codes, solver timing, repair strategy and validation outcomes.
 
-Rebuild **API, optimizer and agent** together to install the new shared code and the
-optional `preferred_start_minutes` optimizer field:
+Rebuild the API, optimizer and agent together when updating the shared
+planning code, including support for `preferred_start_minutes`.
 
 ```powershell
 docker compose up -d --build api optimizer agent
@@ -119,9 +116,8 @@ docker compose up -d --build api optimizer agent
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build web
 ```
 
-The agent Docker build now uses repository-root context and copies the shared intent
-parser into its standalone image. There are no migrations, automatic imports or
-dataset activations in this change. Legacy pending suggestions are shown as stale.
+Build the agent image from the repository root so it can include the shared
+intent parser. Legacy pending suggestions are shown as stale.
 
 ## Verification and limits
 

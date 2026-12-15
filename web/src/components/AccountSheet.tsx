@@ -1,4 +1,3 @@
-// Bottom of the profile page: log out, and delete account (issue #18).
 // Deleting needs the password again. Trips you own pass to the next member, or are deleted if you're alone.
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";

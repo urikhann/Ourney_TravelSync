@@ -1,6 +1,3 @@
-// My profile (tap your name on the home screen), issue #21:
-// my saved travel preferences (the 10-question survey, used for every new trip), my travel tastes,
-// language, and log out / delete account at the bottom.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, message } from "../api";

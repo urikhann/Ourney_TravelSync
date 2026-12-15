@@ -2,13 +2,13 @@
 
 Use [the deployment snapshot guide](docs/deployment_snapshot.md) for fresh setup,
 upgrade, restart, rollback and E5 prewarming. Initial dataset activation is explicit.
-The notes below describe general development services.
+The commands below are for local development.
 
 ## Local services
 
-After the explicit snapshot setup linked above, one command starts PostgreSQL, the recommender, the planning-data adapter,
-the OR-Tools optimizer, availability mocks, the chat agent, the API, and the web app.
-You only need **Docker Desktop** (Mac / Windows) — no Python, Node or uv on your computer.
+Install Docker with Compose. Complete the snapshot setup before starting the
+local services. Compose runs PostgreSQL, the recommender, the planning-data
+adapter, the optimizer, mock services, the agent, the API, and the web app.
 
 ```bash
 docker compose up --build
@@ -30,12 +30,12 @@ metadata and versioned hours. Ordinary starts validate and reuse the installed s
 
 Compose sets `PLANNING_DATA_URL=http://planning-data:8004`. Configure
 `KAKAO_REST_API_KEY` for uncached driving routes, or set a trusted alternative
-service implementing `POST /snapshot`. Optional authentication uses
-`PLANNING_DATA_TOKEN`; keep real credentials in the ignored `.env` or exported
-environment. Without a configured source, the app explains that verified planning
-data is missing and preserves existing plans. It never substitutes synthetic or
-zero-time/zero-cost routes. See [adapter setup and contract](docs/optimizer_app_integration.md).
-Private `itinerary_optimization_runs` audits retain planning requests and validation results.
+service that implements the driving adapter contract. Configure optional
+authentication with `PLANNING_DATA_TOKEN`. Store credentials in the ignored
+`.env` or in exported environment variables. Missing required routes stop
+generation and preserve the saved plan. Private `itinerary_optimization_runs`
+audits retain planning requests and validation results.
+See the [driving adapter contract](docs/optimizer_app_integration.md).
 
 ## Everyday commands
 

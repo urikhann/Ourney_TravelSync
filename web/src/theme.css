@@ -1,6 +1,6 @@
 /* Shared theme. Import after styles.css and screens.css to override base styles. */
 
-/* ---------- 1. Shared design tokens ---------- */
+/* Shared design tokens */
 :root, .app {
   --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
           system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
@@ -33,7 +33,7 @@
   --shadow-pop: 0 10px 30px rgba(15, 23, 41, .18);
 }
 
-/* ---------- 2. Base ---------- */
+/* Base */
 html, body { background: var(--bg); }
 body {
   font-family: var(--font);
@@ -50,7 +50,7 @@ button, input, select, textarea { font-family: var(--font); }
 /* numbers line up (scores, times, prices) */
 .score, .tl-time, .num { font-variant-numeric: tabular-nums; }
 
-/* ---------- 3. Headings ---------- */
+/* Headings */
 .title {
   font-family: var(--font);
   font-weight: 700;
@@ -77,7 +77,7 @@ button, input, select, textarea { font-family: var(--font); }
 .score { font-family: var(--font); font-weight: 700; letter-spacing: -0.02em; }
 .tag  { letter-spacing: .02em; text-transform: none; font-weight: 600; font-size: 12px; }
 
-/* ---------- 4. Surfaces ---------- */
+/* Surfaces */
 .card {
   background: var(--surface);
   border: 1px solid transparent;
@@ -113,7 +113,7 @@ button, input, select, textarea { font-family: var(--font); }
 
 .banner { border-radius: var(--r-md); border: 0; }
 
-/* ---------- 5. Buttons ---------- */
+/* Buttons */
 .btn {
   height: 54px;
   border-radius: 16px;
@@ -138,10 +138,10 @@ button, input, select, textarea { font-family: var(--font); }
 .btn.sm { height: 40px; border-radius: 12px; font-size: 14px; }
 .btn[disabled] { opacity: .35; }
 
-/* ---------- 6. Chips ---------- */
+/* Chips */
 .chip { padding: 5px 10px; font-weight: 600; font-size: 12px; border-radius: 999px; }
 
-/* ---------- 7. Forms ---------- */
+/* Forms */
 .field label, label.field {
   font-size: 13px;
   font-weight: 600;
@@ -168,7 +168,7 @@ input.input:focus {
 }
 .error { color: var(--rose); font-size: 13px; font-weight: 500; }
 
-/* ---------- 8. Segmented control (GFAR / Average etc.) ---------- */
+/* Segmented control (GFAR / Average etc.) */
 .seg {
   background: var(--fill);
   border: 0;
@@ -183,7 +183,7 @@ input.input:focus {
   box-shadow: 0 1px 2px rgba(15, 23, 41, .08), 0 0 0 1px rgba(15, 23, 41, .04);
 }
 
-/* ---------- 9. 1–5 rating buttons ---------- */
+/* 1–5 rating buttons */
 .rate { gap: 4px; }
 .rate button {
   width: 30px; height: 30px;
@@ -196,15 +196,15 @@ input.input:focus {
 .rate button.lo { background: var(--blue-50); color: var(--blue); }
 .rate button.on { background: var(--ink); color: #fff; }
 
-/* ---------- 10. Bars / rings ---------- */
+/* Bars / rings */
 .bar { height: 6px; border-radius: 3px; background: var(--fill); }
 .bar i { background: var(--ink); border-radius: 3px; }
 .bar i.bad { background: var(--rose); }
 
-/* ---------- 11. Avatars ---------- */
+/* Avatars */
 .av { border-color: var(--surface); font-weight: 700; }
 
-/* ---------- 12. Tab bar → floating ink pill ----------
+/* Tab bar → floating ink pill
    Inactive tabs show only the icon, the active tab shows icon + label.
    (font-size:0 hides the text label; icons keep their own size) */
 .tabbar {
@@ -255,13 +255,13 @@ input.input:focus {
 }
 .tab.on .tab-task-dot { background: var(--blue); border-color: #fff; }
 
-/* ---------- 13. Timeline (Plan screen) ---------- */
+/* Timeline (Plan screen) */
 .tl:before { background: var(--line); width: 2px; }
 .tl-dot { border-color: var(--ink); }
 .tl-time { color: var(--muted); font-weight: 600; }
 .leg { color: var(--soft); font-weight: 500; }
 
-/* ---------- 14. Sheets, toasts, empty states ---------- */
+/* Sheets, toasts, empty states */
 .sheet { border-radius: 28px 28px 0 0; }
 .grab { background: var(--line); }
 .toast { background: var(--ink); border-radius: 16px; }
@@ -298,7 +298,7 @@ input.input:focus {
 .empty { padding: 72px 24px 24px; }
 .empty .score { font-size: 20px; }
 
-/* ---------- 15. Auth screens (AuthShell.tsx) ---------- */
+/* Auth screens (AuthShell.tsx) */
 .ts-auth {
   min-height: 100dvh;
   background: var(--bg);
@@ -338,7 +338,7 @@ input.input:focus {
   box-shadow: none !important;
 }
 
-/* ---------- 16. Respect reduced motion ---------- */
+/* Respect reduced motion */
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }

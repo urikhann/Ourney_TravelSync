@@ -1,7 +1,6 @@
-/* Styles for: language dropdown, trip settings + account sheets (issue #18), the new planning form,
-   the location picker and the chat mention pill. Uses the tokens from theme.css. Import after theme.css. */
+/* Uses theme.css tokens. Import after theme.css. */
 
-/* ---------- language dropdown ---------- */
+/* Language dropdown */
 .ts-auth-inner { position: relative; }
 .ts-auth-lang { position: absolute; top: 0; right: 0; }
 .lang-select { position: relative; flex: none; color: var(--ink); font-size: 13px; font-weight: 650; }
@@ -19,7 +18,7 @@
 .lang-select-options button svg { margin-inline-start: auto; color: var(--blue); }
 .lang-flag { display: block; width: 20px; height: 14px; flex: none; object-fit: contain; }
 
-/* ---------- sheets: trip settings, account ---------- */
+/* Sheets: trip settings, account */
 .sheet-title { font-weight: 750; font-size: 19px; letter-spacing: -0.02em; margin: 4px 2px 2px; }
 .ico-sq.rose { background: var(--rose-50); color: var(--rose); }
 .invite-box { border: 1px solid var(--line); }
@@ -33,7 +32,7 @@
 .row > .btn.sm { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .stack > .btn.sm { display: flex; align-items: center; justify-content: center; gap: 7px; }
 
-/* ---------- planning form ---------- */
+/* Planning form */
 .plan-form { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
 .pf-head { padding: 2px 4px; }
 .pf-title { font-weight: 750; font-size: 20px; letter-spacing: -0.02em; }
@@ -81,7 +80,7 @@
 .pf-todo { color: var(--amber-d); background: var(--amber-50); border-radius: var(--r-md); padding: 10px 14px; }
 .pf-build { display: flex; align-items: center; justify-content: center; gap: 8px; }
 
-/* ---------- location picker ---------- */
+/* Location picker */
 .loc-search { display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 14px; margin-top: 12px; border-radius: var(--r-md);
   background: var(--fill); color: var(--muted); }
 .loc-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 16px; color: var(--ink); }
@@ -101,7 +100,7 @@
 .loc-ico.mine { background: var(--ink); color: #fff; }
 .loc-empty { padding: 14px 2px; }
 
-/* ---------- chat: ask TravelSync ---------- */
+/* Chat: ask TravelSync */
 .chat-at.on { background: var(--purple, #7c3aed); color: #fff; }
 .mention-pill { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border-radius: 999px; border: 0; flex: none;
   background: var(--purple-50, #f3ecff); color: var(--purple, #7c3aed); font-weight: 700; font-size: 13px; cursor: pointer; }
@@ -111,7 +110,7 @@
 .chat-hint { color: var(--soft); }
 .chat-input.asking + .chat-hint { color: var(--purple, #7c3aed); }
 
-/* ---------- profile + saved preferences (issue #21) ---------- */
+/* Profile + saved preferences */
 .home-profile { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; border: 0; background: transparent;
   padding: 0; text-align: left; cursor: pointer; color: inherit; }
 .home-profile .grow { display: flex; flex-direction: column; min-width: 0; }

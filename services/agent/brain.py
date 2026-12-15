@@ -205,7 +205,7 @@ def context_text(req: dict) -> str:
     return chat + history + "\n\nSaved planning settings (JSON):\n" + settings + f"\n\n{asker} asks: {req['message']['text']}"
 
 
-# ---------------------------------------------------------------- shared model orchestration
+# Shared model orchestration
 def model_turn(req: dict, data: TripData, provider: ModelProvider, started: float | None = None,
                metrics: dict | None = None, strict: bool = True,
                deadline_seconds: float = DEADLINE_SECONDS) -> dict:
@@ -324,7 +324,7 @@ def provider_settings() -> dict:
             "gemini_backup": provider in ("openai", "groq") and "gemini" in available}
 
 
-# ---------------------------------------------------------------- rules fallback (no LLM)
+# Rules fallback (no LLM)
 WANTS = {"indoor": ["rain", "indoor", "비", "실내"],
          "low walking": ["tired", "walk", "피곤", "걷"]}
 

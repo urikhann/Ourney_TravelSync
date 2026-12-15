@@ -1,5 +1,5 @@
-// Korean for every English UI text. Key = the exact English text used in t("…"); {name} placeholders stay as they are.
-// A text missing here simply shows in English, so new screens never break.
+// Keys match the English strings passed to t(). Preserve interpolation placeholders.
+// Missing entries fall back to English.
 export const KO: Record<string, string> = {
   "Korean source": "한국어 원문",
   "English source": "영어 원문",
@@ -110,7 +110,7 @@ export const KO: Record<string, string> = {
   "Choose a date": "날짜 선택",
   "Free time": "자유 시간", "Rest time": "휴식 시간",
   "Waiting until lunch": "점심까지 대기", "Waiting until dinner": "저녁까지 대기", "Waiting until breakfast": "아침 식사까지 대기",
-  // ---- common ----
+  // Common
   "Loading…": "불러오는 중…", "Something went wrong.": "문제가 생겼어요.", "Something went wrong ({code}).": "문제가 생겼어요 ({code}).",
   "Still waiting for: {names}": "아직 기다리는 중: {names}", "Back": "뒤로", "Close": "닫기", "Cancel": "취소", "Copy": "복사",
   "Add": "추가", "Edit": "수정", "Remove": "삭제", "Clear": "지우기", "Continue": "계속", "Saving…": "저장 중…", "Checking…": "확인 중…",
@@ -141,7 +141,7 @@ export const KO: Record<string, string> = {
   "Sources": "출처",
   "Open source {n}": "출처 {n} 열기",
 
-  // ---- log in / sign up / reset ----
+  // Log in / sign up / reset
   "Welcome back": "다시 만나서 반가워요", "Different tastes, one itinerary.": "취향은 달라도, 일정은 하나로.",
   "Log in to see the trip you were invited to.": "초대받은 여행을 보려면 로그인하세요.", "Email": "이메일", "Password": "비밀번호",
   "Forgot password?": "비밀번호를 잊으셨나요?", "Logging in…": "로그인 중…", "Log in": "로그인", "New to TravelSync?": "TravelSync가 처음이신가요?",
@@ -160,7 +160,7 @@ export const KO: Record<string, string> = {
   "Code from the email": "이메일로 받은 코드", "New password": "새 비밀번호", "Confirm new password": "새 비밀번호 확인", "Set new password": "새 비밀번호 저장",
   "Hide password": "비밀번호 숨기기", "Show password": "비밀번호 보기",
 
-  // ---- home ----
+  // Home
   "Hi, {name}": "안녕하세요, {name}님", "Hi there": "안녕하세요", "Where is the group going next?": "다음엔 어디로 떠날까요?",
   "Join a friend's trip": "친구의 여행에 참여하기", "Paste the invite link or type the code.": "초대 링크를 붙여넣거나 코드를 입력하세요.",
   "Invite code or link": "초대 코드 또는 링크", "Join": "참여", "Your trips": "내 여행", "No trips yet.": "아직 여행이 없어요.",
@@ -175,11 +175,11 @@ export const KO: Record<string, string> = {
   "You leave every trip. Trips you own pass to the next member, or are deleted if nobody else is in them. This can't be undone.":
     "모든 여행에서 나가요. 내가 방장인 여행은 다음 멤버에게 넘어가고, 다른 멤버가 없으면 삭제돼요. 되돌릴 수 없어요.",
 
-  // ---- invite page ----
+  // Invite page
   "Trip invite": "여행 초대", "You're invited": "초대받았어요", "{n} going": "{n}명 참여", "You're already in — open the trip": "이미 참여 중이에요 — 여행 열기",
   "Join this trip": "이 여행에 참여하기",
 
-  // ---- trip room ----
+  // Trip room
   "Trip room": "여행방", "Group trip · {city}": "그룹 여행 · {city}", "1 person": "1명", "{n} friends": "친구 {n}명",
   "Invite · {code}": "초대 · {code}", "Invite link expired": "초대 링크 만료됨", "Invite link off": "초대 링크 꺼짐", "Invite link copied": "초대 링크를 복사했어요",
   "Reminder sent to {names}": "{names}님에게 알림을 보냈어요", "Nobody to remind": "알림 보낼 사람이 없어요",
@@ -189,7 +189,7 @@ export const KO: Record<string, string> = {
   "Who's free?": "누가 시간이 될까요?", "tap a day to edit yours": "날짜를 눌러 내 일정 수정", "{n} free": "{n}명 가능", ", including you": ", 나 포함",
   "Fill in my preferences": "내 취향 입력하기", "Finding group recommendations…": "그룹 추천 찾는 중…", "Recommend and plan": "추천받고 일정 짜기",
 
-  // ---- trip settings (issue #18) ----
+  // Trip settings
   "Trip settings": "여행 설정", "Invite link": "초대 링크", "Works until {date}": "{date}까지 사용 가능",
   "Expired. Make a new link to invite more people.": "만료됐어요. 더 초대하려면 새 링크를 만드세요.",
   "Turned off. Nobody can join with an old link.": "꺼져 있어요. 예전 링크로는 아무도 참여할 수 없어요.",
@@ -201,7 +201,7 @@ export const KO: Record<string, string> = {
   "Leave": "나가기", "Leave trip": "여행 나가기", "Delete trip": "여행 삭제", "Delete “{name}” for everyone?": "모두에게서 “{name}”을(를) 삭제할까요?",
   "The plans, chat and everyone's answers are deleted. This can't be undone.": "일정, 채팅, 모두의 답변이 삭제돼요. 되돌릴 수 없어요.",
 
-  // ---- preferences / tastes ----
+  // Preferences / tastes
   "My preferences": "내 취향", "What do you enjoy on a trip?": "여행에서 무엇을 좋아하나요?",
   "1 = not for me · 5 = must do. All 10 are needed.": "1 = 별로 · 5 = 꼭 하고 싶어요. 10개 모두 답해 주세요.",
   "Never take me to": "절대 안 가요", "removes places completely": "해당 장소를 완전히 빼요", "Dates are set for the whole group in the trip room.": "날짜는 여행방에서 그룹 전체가 정해요.",
@@ -219,7 +219,7 @@ export const KO: Record<string, string> = {
     "등산, 회, 술집은 여행에서 완전히 빠져요 (여행마다 바꿀 수 있어요). 나머지는 점수만 낮아져요.",
   "Save my tastes": "취향 저장", "Skip for now": "나중에 할게요",
 
-  // ---- places / recommendations ----
+  // Places / recommendations
   "Picked for your group": "우리 그룹 추천", "Why places were removed": "장소가 빠진 이유", "No recommendations yet": "아직 추천이 없어요",
   "Once everyone has answered, run the recommender.": "모두 답하면 추천을 받아 보세요.", "Get recommendations": "추천받기",
   "All": "전체", "Food & cafés": "음식·카페", "Culture": "문화", "Nature": "자연",
@@ -236,7 +236,7 @@ export const KO: Record<string, string> = {
   "food": "음식", "cafe": "카페", "café": "카페", "nature": "자연", "history": "역사", "art": "예술", "shopping": "쇼핑", "activity": "액티비티",
   "entertainment": "엔터테인먼트", "relax": "휴식", "rest & walks": "휴식·산책", "festival": "축제",
 
-  // ---- place sheet ----
+  // Place sheet
   "Place details": "장소 정보", "How well it fits each person": "멤버별 만족도", "group pick #{n}": "그룹 추천 #{n}", "Open in Kakao Map": "카카오맵에서 열기",
   "Opening hours": "영업시간", "from place data": "장소 데이터 기준", "Open": "영업", "Closed": "휴무", "Open 24h": "24시간 영업", "Availability": "방문 가능 여부",
   "visit at {time}": "{time} 방문 기준", "Open {from}–{to}": "영업 {from}–{to}", "fits {n} min + 15 min buffer": "{n}분 + 여유 15분 가능", "next: {date}": "다음 가능: {date}",
@@ -251,7 +251,7 @@ export const KO: Record<string, string> = {
   "Unknown place": "알 수 없는 장소", "Closed on this weekday": "이 요일은 휴무", "Visit crosses a closure or break": "방문 시간이 휴무·휴게 시간과 겹쳐요",
   "Closed on public holidays": "공휴일 휴무", "closed that day (seen in one week of data)": "그날 휴무 (일주일 데이터 기준)", "hours seen for this date": "이 날짜 영업시간 확인됨",
 
-  // ---- plan page ----
+  // Plan page
   "Choose a plan": "일정 고르기", "Optimized itinerary": "최적화 일정", "Itinerary": "일정", "Excluded from automatic planning ({n})": "자동 일정에서 제외된 장소 ({n})",
   "No plans yet": "아직 일정이 없어요", "Plans use the full place catalogue and your group's preferences.": "전체 장소 목록과 그룹 취향으로 일정을 만들어요.",
   "No recommendations yet?": "아직 추천이 없나요?", "Go to Places": "장소로 가기",
@@ -277,7 +277,7 @@ export const KO: Record<string, string> = {
   "Required access not verified": "필요한 접근성 미확인", "Group times do not overlap": "그룹 시간이 겹치지 않음",
   "Required information or conditions are not satisfied": "필요한 정보나 조건이 충족되지 않음",
 
-  // ---- planning form ----
+  // Planning form
   "The trip owner sets the conditions and builds the itinerary.": "방장이 조건을 정하고 일정을 만들어요.", "First": "먼저", "generate GFAR recommendations": "GFAR 추천을 받아 주세요",
   "Plan your days": "하루 일정 정하기", "Two quick choices. TravelSync picks the places and the order.": "두 가지만 고르면 장소와 순서는 TravelSync가 정해요.",
   "Same times and places every day": "매일 같은 시간과 장소", "When are you out?": "언제 돌아다니나요?", "Leave at": "출발", "Back by": "복귀",
@@ -311,7 +311,7 @@ export const KO: Record<string, string> = {
   "Use my current location": "현재 위치 사용", "Location is blocked or unavailable. Search by name instead.": "위치를 쓸 수 없어요. 이름으로 검색해 주세요.",
   "Recent": "최근", "Results": "검색 결과", "Popular starting points": "자주 쓰는 출발지", "No match. Try the hotel name or a nearby station.": "결과가 없어요. 호텔 이름이나 가까운 역으로 찾아보세요.",
 
-  // ---- chat ----
+  // Chat
   "Trip chat": "여행 채팅", "Ask {name}": "{name}에게 물어보기", "Stop asking {name}": "{name}에게 묻지 않기", "Ask anything about the trip…": "여행에 대해 무엇이든 물어보세요…",
   "Message the group": "그룹에 메시지 보내기", "Message": "메시지", "Send": "보내기",
   "{name} will read this message and the last few before it.": "{name}가 이 메시지와 바로 앞 몇 개를 읽어요.",
@@ -350,7 +350,7 @@ export const KO: Record<string, string> = {
   "Replan one date": "하루 재계획", "Replan unlocked activities": "잠기지 않은 일정 재계획", "Replan the whole trip": "전체 여행 재계획",
   "Saving your vote and checking the approved schedule…": "투표를 저장하고 승인한 일정을 확인하고 있어요…",
 
-  // ---- server messages (api.ts) ----
+  // Server messages (api.ts)
   "Can't reach the server. Is the backend running?": "서버에 연결할 수 없어요. 백엔드가 실행 중인가요?", "Email or password is wrong.": "이메일 또는 비밀번호가 틀렸어요.",
   "Please verify your email first — we just sent you a new code.": "먼저 이메일을 인증해 주세요 — 방금 새 코드를 보냈어요.", "That email already has an account. Log in instead.": "이미 가입된 이메일이에요. 로그인해 주세요.",
   "That code isn't right. Try again.": "코드가 틀렸어요. 다시 입력해 주세요.", "That code has expired. Send a new one.": "코드가 만료됐어요. 새 코드를 받아 주세요.",
@@ -381,7 +381,7 @@ export const KO: Record<string, string> = {
   "The returned itinerary failed the final checks. It was not published; your saved plan is kept.": "만든 일정이 최종 확인을 통과하지 못해 게시하지 않았어요. 저장된 일정은 그대로예요.",
   "The recommender isn't running. Start the mock service (port 8001).": "추천 서비스가 실행 중이 아니에요.",
 
-  // ---- profile + saved preferences (issue #21) ----
+  // Profile + saved preferences
   "My profile": "내 프로필", "My travel preferences": "나의 여행 취향 설문", "used for every new trip": "모든 새 여행에 사용", "not saved yet": "아직 저장 안 됨",
   "Answer once and every trip you create or join is filled in for you.": "한 번만 답하면, 만들거나 참여하는 모든 여행에 자동으로 채워져요.",
   "Trips you're already in keep their own answers. Open a trip's Me tab to switch it to these.": "이미 참여 중인 여행은 기존 답변을 유지해요. 바꾸려면 그 여행의 '내 정보' 탭을 여세요.",

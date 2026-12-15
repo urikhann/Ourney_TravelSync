@@ -55,8 +55,7 @@ class GenerateInput(Contract):
     max_total_walk_minutes: Annotated[int, Field(strict=True, ge=0, le=1440)] | None = None
     required_access: Annotated[tuple[Annotated[str, Field(min_length=1, max_length=60)], ...], Field(max_length=20)] = ()
     locked_items: Annotated[tuple[Lock, ...], Field(max_length=60)] = ()
-    # Places the group removed by approving a TravelSync suggestion (issue #19). They are left out
-    # of planning-candidate retrieval only; member preferences and exclusions are unchanged.
+    # Approved removals apply only to itinerary candidate retrieval.
     excluded_poi_ids: Annotated[tuple[Annotated[str, Field(min_length=1, max_length=64)], ...], Field(max_length=60)] = ()
 
     @model_validator(mode="after")

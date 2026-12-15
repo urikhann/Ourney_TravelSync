@@ -20,4 +20,4 @@
 The application API and standalone recommendation package have separate database
 schemas. Follow the guide for the component being configured. Local generated
 reports, caches, model downloads and database backups belong outside tracked
-source; previous implementation reports remain available in Git history.
+source.

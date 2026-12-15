@@ -25,7 +25,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 _DUMMY_HASH = hash_password("timing-equaliser")
 
 
-# ---------- request / response shapes (this is the contract with the web app) ----------
+# Web API request and response models
 class SignupIn(BaseModel):
     email: EmailStr
     name: str = Field(min_length=1, max_length=80)
@@ -65,7 +65,7 @@ class TokenOut(BaseModel):
     user: UserOut
 
 
-# ---------- helpers ----------
+# Helpers
 def _utc(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)  # SQLite drops the timezone
 
@@ -120,7 +120,7 @@ def _check_code(db: Session, user: User, purpose: str, code: str) -> None:
     db.commit()
 
 
-# ---------- the dependency every protected endpoint uses ----------
+# Authentication dependency
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -138,7 +138,7 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     return user
 
 
-# ---------- endpoints ----------
+# Endpoints
 @router.post("/signup", status_code=201)
 def signup(body: SignupIn, db: Session = Depends(get_db)):
     email = body.email.lower()

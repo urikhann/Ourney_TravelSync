@@ -67,7 +67,7 @@ export default function Signup() {
     setInfo(t("A new code is on its way (unless you asked for one less than a minute ago)."));
   });
 
-  // ---------- step 2: the code ----------
+  // The code
   if (step === "code")
     return (
       <AuthShell title={t("Check your email")} sub={<>{t("We sent a 6-digit code to")} <b>{email}</b></>}>
@@ -95,7 +95,7 @@ export default function Signup() {
       </AuthShell>
     );
 
-  // ---------- step 1: the form ----------
+  // The form
   return (
     <AuthShell title={t("Create your account")} sub={t("Plan one trip that everyone is happy with.")}>
       <form className="auth-form" onSubmit={signup}>

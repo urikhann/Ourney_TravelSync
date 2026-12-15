@@ -34,7 +34,7 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-# ---------------------------------------------------------------- invites
+# Invites
 def invite(db: Session, trip: Trip) -> TripInvite:
     """The trip's invite settings. Trips made before issue #18 get a fresh 7-day link the first time."""
     row = db.get(TripInvite, trip.id)
@@ -83,7 +83,7 @@ def revoke_invite(db: Session, trip: Trip) -> None:
     db.commit()
 
 
-# ---------------------------------------------------------------- members and trips
+# Members and trips
 def require_owner(trip: Trip, user: User) -> None:
     if trip.created_by != user.id:
         raise HTTPException(403, "owner_only")

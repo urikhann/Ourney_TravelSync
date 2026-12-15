@@ -1,34 +1,29 @@
-# TravelSync - Ourney
+# TravelSync (Ourney)
 
-Different tastes, one itinerary.
+TravelSync helps groups plan one- to three-day driving trips in Busan. Members
+share preferences and exclusions, receive group recommendations, and review a
+shared itinerary. Trips also support protected stops and group-approved changes
+proposed in chat.
 
-This repository implements Python group recommendations, Busan POI collection and
-cleaning, immutable PostgreSQL dataset/run snapshots, an authentication API/web
-workflow, and an optional Streamlit viewer. E5 hybrid relevance is the default
-individual scorer feeding GFAR, with transparent feature fallback. See
-[E5 scoring and configuration](docs/e5_hybrid.md).
-The authenticated API/web app calls the OR-Tools itinerary optimizer with an
-independent E3 publication gate. Operating facts and directed driving routes come from the server-side planning
-adapter. The chat assistant uses read-only tools and validated suggestions.
-See [optimizer app setup](docs/optimizer_app_integration.md).
-Chat replacements are [validated before voting](docs/localized_itinerary_repair.md),
-using fixed-slot/local/day-only repair and atomic approval of the stored draft.
+The recommender uses E5 hybrid scoring with GFAR and falls back to feature scores
+when semantic scoring is unavailable. The OR-Tools CP-SAT optimizer schedules
+visits using dated hours and directed driving routes. The API publishes a plan
+only after independent feasibility validation (E3). Chat proposals also require
+validation before members can vote.
 
 ## Run the application
 
-Development is complete. Start with the [application guide](docs/application_guide.md)
-for accounts, group preferences, itinerary generation, maps and chat proposals.
-Use [Docker setup](DOCKER.md) for local services or [production deployment](deploy/DEPLOY.md)
-for hosting. Fresh setup requires explicit dataset installation and activation.
-The default Compose release uses V4; V5 is an explicit selection. The standalone
-Python loader defaults to V3. See [dataset snapshots](docs/dataset_snapshots.md).
+- [Docker setup](DOCKER.md) covers local services. The
+  [snapshot setup guide](docs/deployment_snapshot.md#fresh-installation) gives
+  the required first-run installation and activation commands.
+- [Application guide](docs/application_guide.md) walks through trip setup,
+  recommendations, itinerary generation, maps and chat.
+- [Production deployment](deploy/DEPLOY.md) covers hosting.
+- [Documentation index](docs/README.md) links to architecture, data provenance,
+  service contracts, and tests.
 
-The app supports driving itineraries, optional breakfast/evening stops, protected
-visits and group-approved changes. Known hours constrain visits; unknown or
-provisional hours retain warnings.
-Full setup, configuration and architecture guides are indexed in [docs](docs/README.md).
-For retained scripts, compatibility fixtures and local build files, see
-[repository maintenance](docs/repository_maintenance.md).
+The default Compose deployment uses V4. V5 can be selected explicitly, and the
+standalone Python loader defaults to V3. See [dataset snapshots](docs/dataset_snapshots.md).
 
 ## Install the Python package
 
@@ -45,8 +40,8 @@ uv run --locked pytest -q
 `uv sync` installs the project editable and includes development tools. For core
 installation alone use `uv sync --locked --no-dev`. Run commands with the same
 extras used at installation because `uv run` synchronizes the requested environment.
-`pyproject.toml` is authoritative; `uv.lock` is resolver-generated. Service-specific HTTP and database dependencies are listed in each service
-requirements file.
+`pyproject.toml` defines dependencies and `uv.lock` pins them. Each service
+lists its HTTP and database dependencies in its requirements file.
 
 ```powershell
 uv sync --locked --extra ingestion --extra postgres --extra viewer
@@ -104,12 +99,12 @@ scripts/              thin wrappers, diagnostics and wheel verification
 tests/                default offline suite
 integration_tests/    opt-in disposable PostgreSQL checks
 docs/                 configuration and architecture guides
-.github/workflows/tests.yml
+.github/workflows/   backend, frontend, package and optimizer CI
 ```
 
 ## Data and recommendation behavior
 
-The standalone Python loader and CLI default CSV is
+The standalone Python loader and CLI use
 `src/ourney_travelsync/data/travelsync_poi_metadata_enriched_v3.csv`: **3,570 records, 72
 columns, 3,570 unique place IDs**. SHA256:
 `3e35a4722b71d788d63c9ac1e4b5060c1df931a54cec739d7475389f404ec5e9`.
@@ -143,7 +138,7 @@ GFAR uses normalized Borda relevance (default depth 20) and greedy coverage gain
 Its score is selection gain, not mean satisfaction. Compare algorithms using
 `evaluation.evaluate_satisfaction` only with suitable feature-rating proxies;
 do not interpret its output on hybrid scores as satisfaction. Empty
-lists have undefined satisfaction. The notebook demonstrates this comparison.
+lists have undefined satisfaction. The [comparison notebook](notebooks/compare_recommenders.ipynb) demonstrates this comparison.
 
 The pipeline normalizes the full catalogue, then filters explicit eligible/excluded
 IDs before candidate selection and aggregation. Database runs
@@ -202,8 +197,9 @@ checks, explicitly export `TRAVELSYNC_TEST_DATABASE_URL` for a disposable databa
 then run `uv run --extra postgres pytest -q integration_tests`. This creates and
 drops a uniquely named test schema. Never point it at a shared database.
 CI runs minimal and optional-dependency suites, installed-wheel checks, and
-disposable PostgreSQL tests. See [package architecture](docs/architecture.md)
-and [test commands](docs/optimizer_verification.md).
+disposable PostgreSQL tests. See [package architecture](docs/architecture.md),
+[test commands](docs/optimizer_verification.md), and
+[repository maintenance](docs/repository_maintenance.md).
 
 Rule labels, tied category scores and narrow example profiles limit evaluation.
 Source-composition diagnostics do not measure recommendation quality or fairness.

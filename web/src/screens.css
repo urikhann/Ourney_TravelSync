@@ -3,7 +3,7 @@
    Uses the colour and font tokens from styles.css.
    ============================================================ */
 
-/* ---------- auth frame: navy header with merging routes + white sheet ---------- */
+/* Auth frame: navy header with merging routes + white sheet */
 .auth { flex: 1; display: flex; flex-direction: column; background: var(--navy); }
 .auth-hero { position: relative; overflow: hidden; padding: calc(58px + env(safe-area-inset-top, 0px)) 24px 52px; color: #fff; }
 .auth-art { display: block; width: calc(100% + 48px); height: 140px; margin: 0 -24px 8px; }
@@ -36,7 +36,7 @@
 .auth-form .auth-note { margin-bottom: 0; }
 .auth-row-links { display: flex; justify-content: space-between; padding: 0 2px; }
 
-/* ---------- inputs with an icon (and the password eye) ---------- */
+/* Inputs with an icon (and the password eye) */
 .inp { position: relative; display: flex; align-items: center; }
 .inp input { width: 100%; height: 52px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; padding: 0 44px 0 42px; font: 15.5px var(--body); color: var(--ink); transition: border-color .15s, box-shadow .15s; }
 .inp input::placeholder { color: #a8b3c4; }
@@ -47,7 +47,7 @@
 .inp-eye { position: absolute; right: 6px; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); }
 .inp-eye:hover { background: #f1f5f9; }
 
-/* ---------- password strength + match ---------- */
+/* Password strength + match */
 .pw-meter { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .pw-bars { display: flex; gap: 4px; flex: 1; }
 .pw-bars i { flex: 1; height: 5px; border-radius: 3px; background: #e2e8f0; transition: background .2s; }
@@ -59,13 +59,13 @@
 .pw-match.ok { color: var(--green-d); }
 .pw-match.bad { color: var(--rose-d); }
 
-/* ---------- 6-box verification code (one real input on top) ---------- */
+/* 6-box verification code (one real input on top) */
 .code-boxes { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .code-boxes input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; }
 .code-box { height: 56px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; display: grid; place-items: center; font: 800 22px var(--display); color: var(--ink); }
 .code-boxes:focus-within .code-box.on { border-color: var(--blue); box-shadow: 0 0 0 4px var(--blue-50); }
 
-/* ---------- home (My trips) ---------- */
+/* Home (My trips) */
 .home { flex: 1; padding: calc(18px + env(safe-area-inset-top, 0px)) 18px 28px; display: flex; flex-direction: column; }
 .home-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
 .home-hi { font: 800 21px var(--display); letter-spacing: -.3px; }

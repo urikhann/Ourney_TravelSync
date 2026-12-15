@@ -1,9 +1,3 @@
-// Planning conditions, in 2 quick steps:
-//   1. When: tap a start and a return time (or pick another time)
-//   2. Where: search a start place (station, hotel, address, or "my location"); the end is the same place unless changed
-// The same choices apply to every day unless "Same every day" is switched off.
-// Must-visit places and visit durations are optional, under "More options".
-// The request sent to /itineraries/generate is the same as before (OptimizationInput).
 import { useMemo, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -71,7 +65,7 @@ export default function OptimizationForm({ tripId, view, selection }: {
   const [editing, setEditing] = useState(0);              // which day is shown when days differ
   const [picker, setPicker] = useState<"from" | "to" | null>(null);
 
-  // ---- optional: must-visit places, visit durations ----
+  // Optional meals, must-visit places and visit duration overrides.
   const [breakfast, setBreakfast] = useState(composition.breakfast_enabled || composition.meal_windows.some(w => w.name === "breakfast"));
   const [locks, setLocks] = useState(selection && !selectionBase?.base_plan_id ? [] : prior?.locked_items ?? []);
   const [basePlanId] = useState(selectionBase?.base_plan_id ?? null);

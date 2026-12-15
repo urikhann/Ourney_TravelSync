@@ -408,7 +408,7 @@ const CLOSED: Record<Exclude<ProposalStatus, "PENDING">, string> = {
   STALE: "Out of date — the plan changed after this suggestion.",
 };
 
-/** A suggested change to the plan. It only changes the plan after a majority of the group approves (issue #19). */
+/** A proposal takes effect after majority approval. */
 function ProposalCard({ m, proposal: p, tripId }: { m: ChatMessage; proposal: AgentProposal; tripId: string }) {
   const a = m.agent!;
   const v = a.votes;

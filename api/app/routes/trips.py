@@ -80,7 +80,7 @@ def create_trip(body: TripIn, user: User = Depends(current_user), db: Session = 
     trip.members.append(TripMember(user_id=user.id, role="owner", exclusions=default_exclusions(db, user.id)))
     db.add(trip)
     db.flush()
-    apply_saved(db, trip.id, user.id)  # issue #21: returning users skip the survey
+    apply_saved(db, trip.id, user.id)
     db.commit()
     db.refresh(trip)
     return trip_detail(trip, user, db)
@@ -120,7 +120,7 @@ def join_trip(code: str, user: User = Depends(current_user), db: Session = Depen
             raise HTTPException(409, "trip_full")
         trip.members.append(TripMember(user_id=user.id, exclusions=default_exclusions(db, user.id)))
         db.flush()
-        apply_saved(db, trip.id, user.id)  # issue #21
+        apply_saved(db, trip.id, user.id)
         db.commit()
     return trip_detail(trip, user, db)
 
@@ -147,7 +147,7 @@ def nudge(trip: Trip = Depends(member_trip), user: User = Depends(current_user),
     return {"nudged": [m.user.name for m in pending]}
 
 
-# ---------------------------------------------------------------- issue #18
+# Trip membership and invite management
 @router.post("/trips/{trip_id}/leave")
 def leave_trip(trip: Trip = Depends(member_trip), user: User = Depends(current_user), db: Session = Depends(get_db)):
     deleted = membership.remove_member(db, trip, user.id)

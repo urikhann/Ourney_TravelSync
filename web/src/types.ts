@@ -6,7 +6,7 @@ export type TripSummary = { id: string; name: string; city: string; start_date: 
 export type Member = { user_id: string; name: string; role: string; is_me: boolean; preferences_done: boolean; free_dates: string[] };
 export type Trip = TripSummary & {
   invite_code: string; invite_url: string; members: Member[];
-  invite?: { status: "active" | "expired" | "revoked"; expires_at: string };  // issue #18
+  invite?: { status: "active" | "expired" | "revoked"; expires_at: string };
   is_owner?: boolean;
   setup: { members: number; preferences_done: number; waiting_for: string[] };
 };
@@ -20,10 +20,10 @@ export type Preferences = {
   ratings: Record<Category, number>; // every feature → whole number 1..5 (raw score; the recommender makes weights)
   version: number;                   // 0 = never saved; every save adds 1
   submitted?: boolean;
-  source?: "saved" | "custom" | "none";   // issue #21: same as my saved preferences, customized for this trip, or not answered
+  source?: "saved" | "custom" | "none";   // Profile ratings, trip ratings, or no ratings.
   saved_version?: number;                  // 0 = I have no saved preferences yet
 };
-// My saved preferences, reused for every trip (GET/PUT /me/preferences, issue #21)
+// Saved preference profile returned by GET and PUT /me/preferences.
 export type SavedPreferences = { ratings: Record<Category, number>; version: number; saved: boolean; history: { version: number; saved_at: string }[] };
 
 export type Exclusions = { tags: string[]; poi_ids: string[] }; // personal "never take me there" rules
@@ -145,7 +145,7 @@ export type Tastes = {
 export type AgentState = "PENDING" | "RUNNING" | "SUCCEEDED" | "NEEDS_CLARIFICATION" | "FAILED" | "CANCELLED";
 export type AgentProposal = { date: string; remove_item_ids: string[]; add: { poi_id: string; start: string; date?: string }[] };
 type SavedPlanProposal = { kind: "switch"; itinerary_id: number; label: string } | { kind: "regenerate" };
-// Group approval of a suggestion (issue #19). A majority of members decides.
+// Group proposal and approval state.
 export type ProposalStatus = "PENDING" | "APPLYING" | "APPLIED" | "REJECTED" | "FAILED" | "STALE";
 export type ProposalVotes = { approve: number; reject: number; needed: number; members: number; mine: boolean | null };
 export type ProposalStopDetail = {

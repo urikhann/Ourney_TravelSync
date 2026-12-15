@@ -103,7 +103,7 @@ def question(db, trip, message, plan, audit, action, reply, reply_localized=None
 
 
 def own_questions(db, trip_id, user_id):
-    # JSON state reuses existing chat persistence; no new database schema.
+    # Find pending questions addressed to this user in the chat message JSON.
     return [m for m in db.scalars(select(ChatMessage).where(ChatMessage.trip_id == trip_id, ChatMessage.kind == "agent",
         ChatMessage.agent["pending_action"]["authorized_user_id"].as_string() == user_id).order_by(ChatMessage.id.desc()).limit(200))]
 

@@ -1,4 +1,3 @@
-// Trip settings sheet (issue #18): the invite link, who is in the trip, leaving and deleting.
 // Everyone can copy the link and leave. Only the owner can renew or turn off the link,
 // remove members and delete the trip. Every destructive step asks once more inside the sheet.
 import { useState } from "react";

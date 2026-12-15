@@ -37,7 +37,7 @@ def load_pois(version: str) -> dict[str, dict]:
                       'enriched_metadata': _json(r['enriched_metadata']) or {}} for r in rows}
 
 
-# ------------------------------------------------------------------ recommender (weighted sum and GFAR)
+# Recommender (weighted sum and GFAR)
 def reasons(poi: dict, members: list[dict], picked_for: str | None) -> list[dict]:
     f, out = poi["features"], []
     active = [c for c in FEATURES if f.get(c)]
@@ -72,7 +72,7 @@ def recommend(req: dict):
             "method": opts.get("method", "gfar"), **res}
 
 
-# ------------------------------------------------------------------ availability checker
+# Availability checker
 def _min(hhmm: str) -> int:
     h, m = hhmm.split(":")
     return int(h) * 60 + int(m)
@@ -169,7 +169,7 @@ def availability(req: dict):
                         for c in req["checks"]]}
 
 
-# ------------------------------------------------------------------ itinerary optimizer (greedy)
+# Itinerary optimizer (greedy)
 SLOTS = [("10:00", "activity"), ("12:30", "food"), ("14:00", "activity"), ("16:00", "activity"), ("18:30", "food")]
 BIAS = {"best": {}, "culture": {"history": 0.9, "art": 0.9, "nature": 0.5}, "food": {"food": 0.9, "cafe": 0.9}}
 
@@ -224,7 +224,7 @@ def plans(req: dict):
     return {"plans": out}
 
 
-# ------------------------------------------------------------------ AI agent (keyword stub, no LLM)
+# AI agent (keyword stub, no LLM)
 def _sample_proposal(itinerary_id, want: str) -> tuple[dict | None, str]:
     """A believable example change so the chat screen can show a proposal card. Not a real planner:
     swaps one outdoor (or long-walk) stop on the first day for an indoor (or easier) place of the same kind."""

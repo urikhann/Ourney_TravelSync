@@ -125,7 +125,7 @@ validated reply has its own proposal ID and group-voting controls.
 
 When all visits are protected, the backend explains that protected changes require
 separate explicit authorization in planning settings. Chat confirmation cannot
-unlock activities or cancel reservations. No new unlock endpoint was introduced.
+unlock activities or cancel reservations.
 Newly selected POIs require positively verified dated hours. Retained visits follow
 the app's existing unknown-hours policy. Scoring, GFAR, explicit exclusions, date
 availability, route limits and meal and composition rules remain unchanged.
@@ -151,18 +151,18 @@ away. Classification does not rewrite historical itinerary rows.
 
 ## Configuration, deployment and observability
 
-No migration or new dependency is required. Existing JSON/audit tables are reused.
+The API stores pending actions in chat JSON and records planning attempts in
+the optimization audit table.
 
 | Setting | Default | Meaning |
 |---|---:|---|
 | `PENDING_ACTION_VALID_SECONDS` | 300 | Lifetime of a search/re-planning confirmation question |
 | `PLANNING_ACTION_SECONDS` | 60 | Total deadline for add/remove or broader planning operations |
 
-Single replacement searches still use their existing 20-second default; approval
-still revalidates the stored schedule without another solve. Gemini requests use
-`min(20 seconds, remaining turn budget)` with one SDK attempt. No retry count or
-timeout limit was increased. Total action, solver-search, external optimizer,
-planning-data and LLM timeouts remain distinct diagnostic conditions.
+Single replacement searches default to 20 seconds. Approval revalidates the
+stored schedule without another solve. Each Gemini request uses one SDK attempt
+with a 20-second cap and the remaining turn budget. Diagnostics distinguish
+total action, solver search, external optimizer, planning-data, and LLM timeouts.
 
 Logs correlate action/message ID, trip, scope, stage, draft ID, E3 errors and safe
 exception type. Failed scoped optimization attempts retain private audit status and

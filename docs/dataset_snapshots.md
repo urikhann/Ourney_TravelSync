@@ -1,7 +1,7 @@
 # Packaged dataset snapshots
 
-The V3, V4 and V5 catalogues each contain 3,570 Busan POIs. Selection is explicit; cleaning
-the repository does not import, activate or amend application data.
+The V3, V4 and V5 catalogues each contain 3,570 Busan POIs. The application uses
+the dataset version declared in its deployment specification.
 
 | Consumer / release | CSV | Selection |
 |---|---|---|
